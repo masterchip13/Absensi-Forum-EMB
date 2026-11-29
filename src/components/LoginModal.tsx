@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { User, UserRole } from '../types';
 import { StorageService } from '../data/storage';
 import { TutWuriLogo, MarchingBandLogo } from './Logos';
-import { Shield, UserCheck, ArrowRight, Sparkles, School, Key } from 'lucide-react';
+import { Shield, UserCheck, Users, ArrowRight, Eye, EyeOff, AlertCircle } from 'lucide-react';
 
 interface LoginViewProps {
   onLoginSuccess: (user: User) => void;
@@ -12,17 +12,27 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
   const [roleTab, setRoleTab] = useState<UserRole>('pelatih');
   const [username, setUsername] = useState('coach');
   const [password, setPassword] = useState('coach123');
+  const [showPassword, setShowPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const existingUsers = StorageService.getUsers();
+  const asistenAccounts = existingUsers.filter(u => u.role === 'asisten_pelatih' && u.active !== false);
 
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
 
     const users = StorageService.getUsers();
-    const found = users.find(
-      u => u.username.toLowerCase() === username.trim().toLowerCase() &&
+    const cleanUser = username.trim().toLowerCase();
+
+    const matchedInRole = users.find(
+      u => u.username.toLowerCase() === cleanUser &&
            u.password === password &&
            (u.role === roleTab || (roleTab === 'pelatih' && (u.role as string) === 'coach'))
+    );
+
+    const found = matchedInRole || users.find(
+      u => u.username.toLowerCase() === cleanUser && u.password === password
     );
 
     if (found) {
@@ -33,12 +43,37 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
       StorageService.setCurrentUser(found);
       onLoginSuccess(found);
     } else {
-      const roleLabel = roleTab === 'admin' ? 'Administrator' : 'Coach (Pelatih)';
-      setErrorMsg(`Username atau Password ${roleLabel} tidak sesuai.`);
+      const roleLabel =
+        roleTab === 'admin'
+          ? 'Administrator'
+          : roleTab === 'asisten_pelatih'
+          ? 'Asisten Pelatih'
+          : 'Pelatih';
+      setErrorMsg(`Username atau kata sandi ${roleLabel} tidak sesuai.`);
     }
   };
 
-  const setRoleAndCredentials = (role: UserRole, user: string, pass: string) => {
+  const selectRoleTab = (nextRole: UserRole) => {
+    setRoleTab(nextRole);
+    setErrorMsg(null);
+    if (nextRole === 'pelatih') {
+      setUsername('coach');
+      setPassword('coach123');
+    } else if (nextRole === 'admin') {
+      setUsername('admin');
+      setPassword('admin123');
+    } else {
+      if (asistenAccounts.length > 0) {
+        setUsername(asistenAccounts[0].username);
+        setPassword(asistenAccounts[0].password || '');
+      } else {
+        setUsername('');
+        setPassword('');
+      }
+    }
+  };
+
+  const setPreset = (role: UserRole, user: string, pass: string) => {
     setRoleTab(role);
     setUsername(user);
     setPassword(pass);
@@ -46,182 +81,189 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-900 text-slate-100 flex flex-col justify-center items-center p-4 relative overflow-hidden font-sans">
-      {/* Background Decorative Glow */}
-      <div className="absolute -top-32 -left-32 w-96 h-96 bg-blue-600/20 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute -bottom-32 -right-32 w-96 h-96 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute top-1/2 -right-20 w-80 h-80 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
-
-      <div className="w-full max-w-md bg-slate-800/90 backdrop-blur-md rounded-3xl border border-slate-700/80 shadow-2xl overflow-hidden z-10">
-        
-        {/* Header Branding */}
-        <div className="bg-gradient-to-r from-blue-900 via-indigo-900 to-slate-900 p-6 text-center border-b border-slate-700/60 relative">
-          <div className="flex items-center justify-center gap-3 mb-3">
-            <TutWuriLogo className="w-12 h-12 drop-shadow-md" />
-            <MarchingBandLogo className="w-12 h-12 drop-shadow-md" />
+    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-center items-center px-4 py-8 font-sans">
+      <div className="w-full max-w-md bg-slate-900 rounded-2xl border border-slate-800 shadow-2xl overflow-hidden">
+        {/* Header */}
+        <div className="px-6 pt-7 pb-5 text-center border-b border-slate-800">
+          <div className="flex items-center justify-center gap-3 mb-4">
+            <TutWuriLogo className="w-11 h-11" />
+            <MarchingBandLogo className="w-11 h-11" />
           </div>
-          <h1 className="text-lg font-black tracking-tight text-white leading-tight">
-            Absensi Forum Ekstrakurikuler Marching Band
+          <h1 className="text-lg font-bold tracking-tight text-white leading-snug">
+            Absensi Marching Band
           </h1>
-          <p className="text-xs text-blue-200 mt-1 font-medium">
-            Sistem Role-Based Access Control (Admin & Coach)
+          <p className="text-xs text-slate-400 mt-1">
+            Forum Ekstrakurikuler · Presensi QR & Rekapitulasi Laporan
           </p>
         </div>
 
-        {/* Primary Role Selector - Two Main Roles: Admin & Coach */}
-        <div className="grid grid-cols-2 border-b border-slate-700 bg-slate-900/60 p-2 gap-2">
-          <button
-            type="button"
-            onClick={() => setRoleAndCredentials('pelatih', 'coach', 'coach123')}
-            className={`py-2.5 px-3 rounded-2xl transition flex items-center justify-center gap-2 cursor-pointer ${
-              roleTab === 'pelatih'
-                ? 'bg-blue-600 text-white shadow-lg ring-2 ring-blue-400/40'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800'
-            }`}
-          >
-            <UserCheck className="w-4 h-4 text-blue-200" />
-            <div className="text-left">
-              <span className="block text-xs font-black">Coach (Pelatih)</span>
-              <span className="text-[10px] text-blue-200/80 block -mt-0.5">Kelola Absen & Anggota</span>
-            </div>
-          </button>
+        {/* Segmented Role Switcher (Pelatih, Asisten, Admin) */}
+        <div className="px-6 pt-5">
+          <div className="grid grid-cols-3 bg-slate-950 p-1 rounded-xl border border-slate-800 gap-1">
+            <button
+              type="button"
+              onClick={() => selectRoleTab('pelatih')}
+              className={`py-2 px-2 rounded-lg text-xs font-semibold transition flex items-center justify-center gap-1.5 cursor-pointer ${
+                roleTab === 'pelatih'
+                  ? 'bg-blue-600 text-white'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <UserCheck className="w-3.5 h-3.5 shrink-0" />
+              <span>Pelatih</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => setRoleAndCredentials('admin', 'admin', 'admin123')}
-            className={`py-2.5 px-3 rounded-2xl transition flex items-center justify-center gap-2 cursor-pointer ${
-              roleTab === 'admin'
-                ? 'bg-amber-600 text-white shadow-lg ring-2 ring-amber-400/40'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800'
-            }`}
-          >
-            <Shield className="w-4 h-4 text-amber-200" />
-            <div className="text-left">
-              <span className="block text-xs font-black">Administrator</span>
-              <span className="text-[10px] text-amber-200/80 block -mt-0.5">Kontrol Penuh Sistem</span>
-            </div>
-          </button>
-        </div>
+            <button
+              type="button"
+              onClick={() => selectRoleTab('asisten_pelatih')}
+              className={`py-2 px-2 rounded-lg text-xs font-semibold transition flex items-center justify-center gap-1.5 cursor-pointer ${
+                roleTab === 'asisten_pelatih'
+                  ? 'bg-emerald-600 text-white'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <Users className="w-3.5 h-3.5 shrink-0" />
+              <span>Asisten</span>
+            </button>
 
-        {/* Role Description Card */}
-        <div className="px-6 pt-4 pb-1">
-          <div className={`p-3 rounded-2xl border text-xs leading-relaxed ${
-            roleTab === 'admin' 
-              ? 'bg-amber-500/10 border-amber-500/30 text-amber-200' 
-              : 'bg-blue-500/10 border-blue-500/30 text-blue-200'
-          }`}>
-            {roleTab === 'admin' ? (
-              <div className="flex items-start gap-2">
-                <Shield className="w-4 h-4 shrink-0 text-amber-400 mt-0.5" />
-                <div>
-                  <span className="font-bold block text-amber-300">Akses Penuh Administrator:</span>
-                  Manajemen akun pelatih, kelola & penugasan sekolah, pantau seluruh rekap presensi dan unduh laporan semua sekolah.
-                </div>
-              </div>
-            ) : (
-              <div className="flex items-start gap-2">
-                <UserCheck className="w-4 h-4 shrink-0 text-blue-400 mt-0.5" />
-                <div>
-                  <span className="font-bold block text-blue-300">Akses Khusus Coach / Pelatih:</span>
-                  Input presensi QR anggota, tulis jurnal latihan harian, kelola anggota & unduh laporan khusus sekolah binaan yang ditugaskan.
-                </div>
-              </div>
-            )}
+            <button
+              type="button"
+              onClick={() => selectRoleTab('admin')}
+              className={`py-2 px-2 rounded-lg text-xs font-semibold transition flex items-center justify-center gap-1.5 cursor-pointer ${
+                roleTab === 'admin'
+                  ? 'bg-amber-600 text-white'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <Shield className="w-3.5 h-3.5 shrink-0" />
+              <span>Admin</span>
+            </button>
           </div>
         </div>
 
-        {/* Login Form */}
+        {/* Form */}
         <form onSubmit={handleLogin} className="p-6 space-y-4">
           {errorMsg && (
-            <div className="p-3 bg-rose-500/20 border border-rose-500/40 rounded-xl text-rose-200 text-xs font-medium">
-              {errorMsg}
+            <div className="p-3 bg-rose-950/70 border border-rose-800 rounded-xl text-rose-200 text-xs font-medium flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+              <span>{errorMsg}</span>
             </div>
           )}
 
           <div>
             <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-              Username {roleTab === 'admin' ? 'Administrator' : 'Coach / Pelatih'}
+              Username
             </label>
             <input
               type="text"
               required
-              placeholder={roleTab === 'admin' ? 'admin' : 'coach'}
+              autoComplete="username"
+              placeholder={
+                roleTab === 'admin'
+                  ? 'Masukkan username admin'
+                  : roleTab === 'asisten_pelatih'
+                  ? 'Masukkan username asisten'
+                  : 'Masukkan username pelatih'
+              }
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              className="w-full px-3.5 py-2.5 bg-slate-900/80 border border-slate-600 rounded-xl text-xs text-white focus:ring-2 focus:ring-blue-500 focus:outline-none"
+              className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-sm text-white placeholder:text-slate-500 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30 focus:outline-none transition"
             />
           </div>
 
           <div>
             <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-              Kata Sandi / Password
+              Kata Sandi
             </label>
-            <input
-              type="password"
-              required
-              placeholder="••••••••"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="w-full px-3.5 py-2.5 bg-slate-900/80 border border-slate-600 rounded-xl text-xs text-white focus:ring-2 focus:ring-blue-500 focus:outline-none font-mono"
-            />
+            <div className="relative">
+              <input
+                type={showPassword ? 'text' : 'password'}
+                required
+                autoComplete="current-password"
+                placeholder="••••••••"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="w-full pl-3.5 pr-10 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-sm text-white placeholder:text-slate-500 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30 focus:outline-none font-mono transition"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword(prev => !prev)}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-200 cursor-pointer"
+                aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Lihat kata sandi'}
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
           </div>
 
-          {/* Quick Demo Login Chips */}
+          {/* Quick Presets */}
           <div className="pt-1">
-            <span className="text-[10px] text-slate-400 font-bold block mb-1.5 uppercase tracking-wider">
-              ⚡ Akun Demo Siap Pakai:
+            <span className="text-[11px] text-slate-400 font-medium block mb-2">
+              {roleTab === 'asisten_pelatih' && asistenAccounts.length === 0
+                ? 'Akun Asisten dibuat oleh Administrator melalui menu Kelola Pelatih & Asisten.'
+                : 'Akses Cepat Akun:'}
             </span>
             <div className="flex flex-wrap gap-1.5">
-              {roleTab === 'admin' ? (
+              {roleTab === 'admin' && (
                 <button
                   type="button"
-                  onClick={() => setRoleAndCredentials('admin', 'admin', 'admin123')}
-                  className="px-2.5 py-1 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 rounded-lg text-[11px] font-bold transition cursor-pointer"
+                  onClick={() => setPreset('admin', 'admin', 'admin123')}
+                  className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg text-[11px] font-medium transition cursor-pointer"
                 >
-                  🔑 Login Admin (admin / admin123)
+                  Administrator (admin)
                 </button>
-              ) : (
+              )}
+              {roleTab === 'pelatih' && (
                 <>
                   <button
                     type="button"
-                    onClick={() => setRoleAndCredentials('pelatih', 'coach', 'coach123')}
-                    className="px-2.5 py-1 bg-blue-500/20 hover:bg-blue-500/30 text-blue-300 border border-blue-500/40 rounded-lg text-[11px] font-bold transition cursor-pointer"
+                    onClick={() => setPreset('pelatih', 'coach', 'coach123')}
+                    className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg text-[11px] font-medium transition cursor-pointer"
                   >
-                    🎺 Coach Hendra (coach / coach123)
+                    Coach Hendra (coach)
                   </button>
                   <button
                     type="button"
-                    onClick={() => setRoleAndCredentials('pelatih', 'coach2', 'coach123')}
-                    className="px-2.5 py-1 bg-blue-500/20 hover:bg-blue-500/30 text-blue-300 border border-blue-500/40 rounded-lg text-[11px] font-bold transition cursor-pointer"
+                    onClick={() => setPreset('pelatih', 'coach2', 'coach123')}
+                    className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg text-[11px] font-medium transition cursor-pointer"
                   >
-                    🎺 Coach Rizky (coach2 / coach123)
+                    Coach Rizky (coach2)
                   </button>
                 </>
               )}
+              {roleTab === 'asisten_pelatih' && asistenAccounts.slice(0, 2).map(a => (
+                <button
+                  key={a.id}
+                  type="button"
+                  onClick={() => setPreset('asisten_pelatih', a.username, a.password || '')}
+                  className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg text-[11px] font-medium transition cursor-pointer"
+                >
+                  {a.name.split(',')[0]} ({a.username})
+                </button>
+              ))}
             </div>
           </div>
 
           <button
             type="submit"
-            className={`w-full py-3 rounded-xl font-bold text-xs shadow-lg transition flex items-center justify-center gap-2 cursor-pointer ${
+            className={`w-full py-2.5 rounded-xl font-semibold text-sm transition flex items-center justify-center gap-2 cursor-pointer ${
               roleTab === 'admin'
-                ? 'bg-amber-600 hover:bg-amber-500 text-white shadow-amber-900/30'
-                : 'bg-blue-600 hover:bg-blue-500 text-white shadow-blue-900/30'
+                ? 'bg-amber-600 hover:bg-amber-500 text-white'
+                : roleTab === 'asisten_pelatih'
+                ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                : 'bg-blue-600 hover:bg-blue-500 text-white'
             }`}
           >
-            <span>Masuk Portal {roleTab === 'admin' ? 'Administrator' : 'Coach (Pelatih)'}</span>
+            <span>
+              Masuk {roleTab === 'admin' ? 'Administrator' : roleTab === 'asisten_pelatih' ? 'Asisten Pelatih' : 'Pelatih'}
+            </span>
             <ArrowRight className="w-4 h-4" />
           </button>
         </form>
-
-        <div className="bg-slate-900/80 px-4 py-2.5 border-t border-slate-700/60 flex items-center justify-center gap-2 text-[11px] text-emerald-400">
-          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-          <span>Database Terhubung ke Google Cloud Firebase Firestore</span>
-        </div>
       </div>
 
       <p className="text-[11px] text-slate-500 mt-6 text-center">
-        © 2026 Forum Ekstrakurikuler Marching Band — Sistem Role-Based Access Control
+        © 2026 Forum Ekstrakurikuler Marching Band
       </p>
     </div>
   );

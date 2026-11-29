@@ -166,28 +166,24 @@ export const EventManager: React.FC<EventManagerProps> = ({
   return (
     <div className="space-y-6">
       {/* Header Banner */}
-      <div className="bg-gradient-to-r from-purple-900 via-indigo-900 to-slate-900 text-white rounded-3xl p-5 shadow-md flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2 mb-1">
-            <span className="bg-purple-500/30 text-purple-200 text-[10px] font-extrabold px-3 py-1 rounded-full border border-purple-400/30 uppercase tracking-wider">
-              Laporan Kegiatan & Event
-            </span>
-            <span className="bg-amber-500/20 text-amber-300 text-[10px] font-bold px-2.5 py-0.5 rounded-full border border-amber-500/30">
-              TA {activeTahunAjaran}
-            </span>
-          </div>
-          <h2 className="text-xl font-black">Laporan Kegiatan & Event Sekolah</h2>
-          <p className="text-xs text-purple-200 mt-1 max-w-xl">
-            Catat agenda penampilan, lomba, parade, dan pertunjukan marching band sekolah binaan lengkap dengan dokumentasi foto kegiatan.
+          <p className="text-xs font-semibold text-blue-700">
+            Laporan Kegiatan & Event · TA {activeTahunAjaran}
+          </p>
+          <h2 className="text-base sm:text-lg font-bold text-slate-900 mt-0.5">Agenda Penampilan & Event Sekolah</h2>
+          <p className="text-xs text-slate-500 mt-1 max-w-xl">
+            Catat penampilan, lomba, parade, dan pertunjukan marching band lengkap dengan dokumentasi foto.
           </p>
         </div>
 
         <button
+          type="button"
           onClick={openAddModal}
-          className="flex items-center justify-center gap-2 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-extrabold text-xs px-5 py-3 rounded-2xl shadow-lg transition transform active:scale-95 cursor-pointer whitespace-nowrap"
+          className="flex items-center justify-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs px-4 py-2.5 rounded-xl transition cursor-pointer whitespace-nowrap"
         >
-          <Plus className="w-4 h-4 stroke-[3]" />
-          <span>+ Tambah Laporan Event</span>
+          <Plus className="w-4 h-4" />
+          <span>Tambah Laporan Event</span>
         </button>
       </div>
 
@@ -349,21 +345,22 @@ export const EventManager: React.FC<EventManagerProps> = ({
 
       {/* MODAL: Tambah / Edit Event */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-3xl w-full max-w-lg shadow-2xl border border-slate-100 overflow-hidden my-8">
+        <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl w-full max-w-lg shadow-2xl border border-slate-200 overflow-hidden my-8">
             {/* Modal Header */}
-            <div className="bg-gradient-to-r from-purple-800 to-indigo-900 text-white p-5 flex items-center justify-between">
+            <div className="bg-slate-900 text-white p-4 sm:p-5 flex items-center justify-between">
               <div>
-                <h3 className="font-extrabold text-base">
-                  {editingEvent ? 'Edit Laporan Kegiatan / Event' : 'Tambah Laporan Kegiatan / Event'}
+                <h3 className="font-bold text-base">
+                  {editingEvent ? 'Edit Laporan Event' : 'Tambah Laporan Event'}
                 </h3>
-                <p className="text-xs text-purple-200 mt-0.5">
-                  Laporan resmi penampilan atau kegiatan marching band sekolah
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Laporan penampilan atau kegiatan marching band sekolah
                 </p>
               </div>
               <button
+                type="button"
                 onClick={() => setIsModalOpen(false)}
-                className="p-1.5 text-white/80 hover:text-white hover:bg-white/10 rounded-full transition"
+                className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -495,7 +492,7 @@ export const EventManager: React.FC<EventManagerProps> = ({
                     </label>
                   )}
                   {isUploading && (
-                    <div className="text-xs text-purple-600 font-bold mt-2 animate-pulse">
+                    <div className="text-xs text-blue-600 font-semibold mt-2">
                       Mengompresi foto...
                     </div>
                   )}
@@ -507,14 +504,14 @@ export const EventManager: React.FC<EventManagerProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition"
+                  className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl transition cursor-pointer"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
                   disabled={isUploading}
-                  className="px-5 py-2.5 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-bold text-xs rounded-xl shadow-md transition disabled:opacity-50"
+                  className="px-5 py-2 bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs rounded-xl transition disabled:opacity-50 cursor-pointer"
                 >
                   {editingEvent ? 'Simpan Perubahan' : 'Simpan Laporan Event'}
                 </button>

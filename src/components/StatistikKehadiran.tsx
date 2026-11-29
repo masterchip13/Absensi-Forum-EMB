@@ -342,143 +342,131 @@ export const StatistikKehadiran: React.FC<StatistikKehadiranProps> = ({
   return (
     <div className="space-y-5">
       {/* Header Banner */}
-      <div className="bg-white rounded-3xl p-5 border border-slate-200 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="bg-slate-50 rounded-2xl p-4 sm:p-5 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <div className="p-3 bg-gradient-to-br from-blue-600 to-indigo-700 text-white rounded-2xl shadow-sm">
-            <BarChart3 className="w-6 h-6" />
+          <div className="p-2.5 bg-slate-900 text-white rounded-xl">
+            <BarChart3 className="w-5 h-5" />
           </div>
           <div>
-            <h2 className="text-lg font-black text-slate-900 leading-tight">
+            <h2 className="text-base font-bold text-slate-900 leading-tight">
               Statistik Kehadiran Siswa
             </h2>
             <p className="text-xs text-slate-500">
-              Analisis rekapitulasi, persentase kedisiplinan, dan evaluasi presensi per individu siswa di <b>{activeSchoolName}</b>
+              Rekap kedisiplinan dan presensi di <strong className="text-slate-700">{activeSchoolName}</strong>
             </p>
           </div>
         </div>
 
         {/* View Toggle Tabs */}
-        <div className="flex bg-slate-100 p-1 rounded-2xl shrink-0">
+        <div className="flex bg-white border border-slate-200 p-1 rounded-xl shrink-0">
           <button
+            type="button"
             onClick={() => setViewMode('table_list')}
-            className={`px-3 py-1.5 text-xs font-bold rounded-xl transition flex items-center gap-1.5 cursor-pointer ${
+            className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition flex items-center gap-1.5 cursor-pointer ${
               viewMode === 'table_list'
-                ? 'bg-white text-blue-700 shadow-xs'
+                ? 'bg-slate-900 text-white'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
             <Users className="w-3.5 h-3.5" />
-            Daftar Siswa ({processedStudentStats.length})
+            <span>Daftar ({processedStudentStats.length})</span>
           </button>
           <button
+            type="button"
             onClick={() => setViewMode('ranking_bar')}
-            className={`px-3 py-1.5 text-xs font-bold rounded-xl transition flex items-center gap-1.5 cursor-pointer ${
+            className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition flex items-center gap-1.5 cursor-pointer ${
               viewMode === 'ranking_bar'
-                ? 'bg-white text-blue-700 shadow-xs'
+                ? 'bg-slate-900 text-white'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
             <BarChart3 className="w-3.5 h-3.5" />
-            Grafik Peringkat
+            <span>Peringkat</span>
           </button>
           <button
+            type="button"
             onClick={() => setViewMode('category_pie')}
-            className={`px-3 py-1.5 text-xs font-bold rounded-xl transition flex items-center gap-1.5 cursor-pointer ${
+            className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition flex items-center gap-1.5 cursor-pointer ${
               viewMode === 'category_pie'
-                ? 'bg-white text-blue-700 shadow-xs'
+                ? 'bg-slate-900 text-white'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
             <PieChartIcon className="w-3.5 h-3.5" />
-            Distribusi Kedisiplinan
+            <span>Distribusi</span>
           </button>
         </div>
       </div>
 
       {/* KPI Highlight Cards Per Siswa */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="p-4 bg-gradient-to-br from-blue-600 to-blue-700 text-white rounded-2xl shadow-xs">
-          <div className="flex items-center justify-between mb-1">
-            <span className="text-xs font-semibold text-blue-100">Total Siswa Terdaftar</span>
-            <Users className="w-4 h-4 text-blue-200" />
-          </div>
-          <p className="text-2xl font-black">{overallStudentMetrics.totalStudents} <span className="text-xs font-normal">Siswa</span></p>
-          <span className="text-[10px] text-blue-200">Di {activeSchoolName}</span>
+        <div className="p-4 bg-white border border-slate-200 rounded-2xl">
+          <span className="text-xs font-medium text-slate-500 block">Total Siswa</span>
+          <p className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">{overallStudentMetrics.totalStudents}</p>
+          <span className="text-[11px] text-slate-400 mt-0.5 block truncate">{activeSchoolName}</span>
         </div>
 
-        <div className="p-4 bg-gradient-to-br from-emerald-600 to-teal-700 text-white rounded-2xl shadow-xs">
-          <div className="flex items-center justify-between mb-1">
-            <span className="text-xs font-semibold text-emerald-100">Rata-Rata Kehadiran</span>
-            <CheckCircle2 className="w-4 h-4 text-emerald-200" />
-          </div>
-          <p className="text-2xl font-black">{overallStudentMetrics.averageRate}%</p>
-          <span className="text-[10px] text-emerald-200">Indeks Kedisiplinan Keseluruhan</span>
+        <div className="p-4 bg-white border border-slate-200 rounded-2xl">
+          <span className="text-xs font-medium text-slate-500 block">Rata-Rata Hadir</span>
+          <p className="text-2xl font-bold text-emerald-700 mt-1 tabular-nums">{overallStudentMetrics.averageRate}%</p>
+          <span className="text-[11px] text-slate-400 mt-0.5 block">Indeks Kedisiplinan</span>
         </div>
 
-        <div className="p-4 bg-gradient-to-br from-indigo-600 to-violet-700 text-white rounded-2xl shadow-xs">
-          <div className="flex items-center justify-between mb-1">
-            <span className="text-xs font-semibold text-indigo-100">Siswa Rajin (≥85%)</span>
-            <Award className="w-4 h-4 text-indigo-200" />
-          </div>
-          <p className="text-2xl font-black">{overallStudentMetrics.highAttendingCount} <span className="text-xs font-normal">Siswa</span></p>
-          <span className="text-[10px] text-indigo-200">Tingkat kehadiran tinggi</span>
+        <div className="p-4 bg-white border border-slate-200 rounded-2xl">
+          <span className="text-xs font-medium text-slate-500 block">Siswa Rajin (≥85%)</span>
+          <p className="text-2xl font-bold text-blue-700 mt-1 tabular-nums">{overallStudentMetrics.highAttendingCount}</p>
+          <span className="text-[11px] text-slate-400 mt-0.5 block">Kehadiran tinggi</span>
         </div>
 
-        <div className="p-4 bg-gradient-to-br from-amber-600 to-rose-700 text-white rounded-2xl shadow-xs">
-          <div className="flex items-center justify-between mb-1">
-            <span className="text-xs font-semibold text-amber-100">Butuh Pembinaan (&lt;75%)</span>
-            <AlertCircle className="w-4 h-4 text-amber-200" />
-          </div>
-          <p className="text-2xl font-black">{overallStudentMetrics.needAttentionCount} <span className="text-xs font-normal">Siswa</span></p>
-          <span className="text-[10px] text-amber-200">Perlu evaluasi & follow-up</span>
+        <div className="p-4 bg-white border border-slate-200 rounded-2xl">
+          <span className="text-xs font-medium text-slate-500 block">Perlu Pembinaan (&lt;75%)</span>
+          <p className="text-2xl font-bold text-amber-700 mt-1 tabular-nums">{overallStudentMetrics.needAttentionCount}</p>
+          <span className="text-[11px] text-slate-400 mt-0.5 block">Perlu tindak lanjut</span>
         </div>
       </div>
 
-      {/* Top 5 Most Diligent Students Podium / Leaderboard */}
+      {/* Top 5 Most Diligent Students Leaderboard */}
       {topStudents.length > 0 && (
-        <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white p-4 sm:p-5 rounded-3xl shadow-sm border border-slate-800">
+        <div className="bg-slate-900 text-white p-4 sm:p-5 rounded-2xl border border-slate-800">
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-amber-400" />
-              <h3 className="font-extrabold text-sm uppercase tracking-wider text-amber-300">
-                Top 5 Siswa Paling Rajin & Disiplin
+              <Award className="w-4 h-4 text-amber-400" />
+              <h3 className="font-bold text-sm text-white">
+                Top 5 Siswa Paling Disiplin
               </h3>
             </div>
-            <span className="text-[10px] font-bold bg-amber-500/20 text-amber-300 px-2.5 py-0.5 rounded-full border border-amber-500/30">
-              Peringkat Kehadiran Terbaik
+            <span className="text-[11px] text-slate-400">
+              Kehadiran Terbaik
             </span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-2.5">
-            {topStudents.map((stat, idx) => {
-              const medals = ['🥇', '🥈', '🥉', '🎖️', '🎖️'];
-              return (
-                <div
-                  key={stat.student.id}
-                  onClick={() => setSelectedStudentDetail(stat)}
-                  className="bg-white/10 hover:bg-white/15 border border-white/10 rounded-2xl p-3 flex flex-col justify-between transition cursor-pointer group"
-                >
-                  <div>
-                    <div className="flex items-center justify-between mb-1.5">
-                      <span className="text-base">{medals[idx]}</span>
-                      <span className="text-xs font-black text-emerald-400 bg-emerald-950/60 px-2 py-0.5 rounded-md border border-emerald-500/30">
-                        {stat.ratePercent}%
-                      </span>
-                    </div>
-                    <h4 className="font-black text-xs text-white truncate group-hover:text-amber-300 transition-colors">
-                      {stat.student.nama}
-                    </h4>
-                    <p className="text-[10px] text-slate-300 mt-0.5">
-                      {stat.student.kelas ? `Kelas ${stat.student.kelas}` : 'Kelas -'} • {stat.student.divisiNama || 'Umum'}
-                    </p>
+            {topStudents.map((stat, idx) => (
+              <div
+                key={stat.student.id}
+                onClick={() => setSelectedStudentDetail(stat)}
+                className="bg-slate-800/80 hover:bg-slate-800 border border-slate-700 rounded-xl p-3 flex flex-col justify-between transition cursor-pointer group"
+              >
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <span className="text-xs font-bold text-amber-400 tabular-nums">#{idx + 1}</span>
+                    <span className="text-xs font-bold text-emerald-400 tabular-nums">
+                      {stat.ratePercent}%
+                    </span>
                   </div>
-                  <div className="mt-2 pt-2 border-t border-white/10 flex items-center justify-between text-[10px] text-slate-300">
-                    <span><b>{stat.totalRecorded}</b> Sesi Pertemuan</span>
-                    <span className="text-amber-400 font-bold group-hover:translate-x-0.5 transition-transform">Detail →</span>
-                  </div>
+                  <h4 className="font-bold text-xs text-white truncate group-hover:text-amber-300 transition-colors">
+                    {stat.student.nama}
+                  </h4>
+                  <p className="text-[11px] text-slate-400 mt-0.5 truncate">
+                    {stat.student.kelas ? `Kelas ${stat.student.kelas}` : 'Kelas -'} · {stat.student.divisiNama || 'Umum'}
+                  </p>
                 </div>
-              );
-            })}
+                <div className="mt-2 pt-2 border-t border-slate-700 flex items-center justify-between text-[11px] text-slate-400">
+                  <span className="tabular-nums">{stat.totalRecorded} sesi</span>
+                  <span className="text-amber-400 font-semibold">Detail →</span>
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       )}
@@ -612,7 +600,7 @@ export const StatistikKehadiran: React.FC<StatistikKehadiranProps> = ({
 
       {/* VIEW 1: TABLE LIST OF STUDENTS (Default primary view) */}
       {viewMode === 'table_list' && (
-        <div className="bg-white rounded-3xl border border-slate-200 shadow-xs overflow-hidden">
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
           <div className="p-4 bg-slate-900 text-white flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Users className="w-4 h-4 text-blue-400" />
@@ -735,7 +723,7 @@ export const StatistikKehadiran: React.FC<StatistikKehadiranProps> = ({
 
       {/* VIEW 2: RANKING HORIZONTAL BAR CHART PER SISWA */}
       {viewMode === 'ranking_bar' && (
-        <div className="bg-white p-5 rounded-3xl border border-slate-200 shadow-xs space-y-4">
+        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-slate-100">
             <div>
               <h3 className="font-black text-slate-900 text-sm flex items-center gap-2">
@@ -808,7 +796,7 @@ export const StatistikKehadiran: React.FC<StatistikKehadiranProps> = ({
 
       {/* VIEW 3: DISCIPLINE CATEGORY DISTRIBUTION */}
       {viewMode === 'category_pie' && (
-        <div className="bg-white p-5 rounded-3xl border border-slate-200 shadow-xs space-y-4">
+        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-slate-100">
             <div>
               <h3 className="font-black text-slate-900 text-sm flex items-center gap-2">
@@ -881,7 +869,7 @@ export const StatistikKehadiran: React.FC<StatistikKehadiranProps> = ({
       {/* STUDENT DETAIL MODAL */}
       {selectedStudentDetail && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/80 backdrop-blur-sm animate-fade-in overflow-y-auto">
-          <div className="bg-white w-full max-w-lg rounded-3xl shadow-2xl overflow-hidden border border-slate-200 my-auto">
+          <div className="bg-white w-full max-w-lg rounded-2xl shadow-2xl overflow-hidden border border-slate-200 my-auto">
             {/* Modal Header */}
             <div className="bg-slate-900 text-white p-4 flex items-center justify-between">
               <div className="flex items-center gap-2.5">

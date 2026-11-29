@@ -133,7 +133,7 @@ export default function App() {
 
   if (!currentUser) {
     return (
-      <div className="min-h-screen bg-slate-900 flex flex-col">
+      <div className="min-h-screen bg-slate-950 flex flex-col">
         <AppDialogHost />
         <OfflineBanner />
         <LoginView onLoginSuccess={(u) => { setCurrentUser(u); loadAllData(); }} />
@@ -147,7 +147,7 @@ export default function App() {
     : sekolahList;
 
   return (
-    <div className="min-h-screen bg-slate-100 text-slate-800 font-sans flex flex-col">
+    <div className="min-h-screen bg-slate-50 text-slate-900 font-sans flex flex-col">
       <AppDialogHost />
       {/* Offline Status Banner */}
       <OfflineBanner />
@@ -173,7 +173,7 @@ export default function App() {
       />
 
       {/* Main Content Area */}
-      <main className="flex-1 max-w-7xl w-full mx-auto p-3 sm:p-5">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-3 py-4 sm:px-6 sm:py-6">
         {currentUser.role === 'admin' ? (
           <AdminDashboard
             usersList={usersList}
@@ -245,8 +245,8 @@ export default function App() {
       />
 
       {/* Footer */}
-      <footer className="bg-slate-900 text-slate-400 text-center text-xs py-3 border-t border-slate-800 mt-auto">
-        <p>Aplikasi Absensi Forum Ekstrakurikuler Marching Band — Sistem QR & PDF Rekapitulasi Laporan</p>
+      <footer className="bg-white text-slate-500 text-center text-xs py-3.5 border-t border-slate-200 mt-auto no-print">
+        <p>Forum Ekstrakurikuler Marching Band · Sistem Presensi QR & Rekapitulasi Laporan</p>
       </footer>
     </div>
   );

@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { User, Sekolah, AbsenAsistenPelatihItem } from '../types';
 import { StorageService } from '../data/storage';
 import { SignaturePad } from './SignaturePad';
+import { NavDropdown, NavDropdownGroup } from './NavDropdown';
 import { compressImageDataUrl } from '../utils/imageCompressor';
 import { TutWuriLogo, MarchingBandLogo } from './Logos';
 import { getLocalDateString, parseLocalDate, BULAN_OPTIONS, getCurrentMonthName } from '../utils/dateUtils';
@@ -327,82 +328,57 @@ export const AsistenPelatihDashboard: React.FC<AsistenPelatihDashboardProps> = (
   };
 
   return (
-    <div className="space-y-6 font-sans">
-      {/* Header Profile & Welcome Banner */}
-      <div className="bg-gradient-to-r from-emerald-900 via-teal-900 to-slate-900 text-white p-5 rounded-3xl shadow-lg border border-emerald-800/60 relative overflow-hidden">
-        <div className="absolute -right-10 -bottom-10 w-48 h-48 bg-emerald-500/10 rounded-full blur-2xl pointer-events-none" />
-        
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 relative z-10">
-          <div className="flex items-center gap-3.5">
-            <div className="w-14 h-14 rounded-2xl bg-emerald-600/30 border border-emerald-400/40 flex items-center justify-center text-emerald-300 shadow-inner">
-              <Users className="w-7 h-7" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
-                  Portal Asisten Pelatih
-                </span>
-                <span className="text-xs font-medium text-slate-300">
-                  TA: {activeTahunAjaran}
-                </span>
-              </div>
-              <h1 className="text-xl sm:text-2xl font-black text-white mt-1">
-                {currentUser.name}
-              </h1>
-              <p className="text-xs text-emerald-200/80">
-                <span>Peran: <strong className="text-white font-semibold">Asisten Pembina / Pelatih</strong></span>
-                {currentUser.phone && ` • HP: ${currentUser.phone}`}
-              </p>
-            </div>
+    <div className="space-y-5 font-sans">
+      {/* Clean Workspace Header */}
+      <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-3.5 min-w-0">
+          <div className="w-11 h-11 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-700 shrink-0">
+            <Users className="w-5 h-5" />
           </div>
-
-          <button
-            onClick={handleOpenAdd}
-            className="flex items-center gap-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs px-4 py-2.5 rounded-2xl shadow-lg transition transform hover:-translate-y-0.5"
-          >
-            <Plus className="w-4 h-4 stroke-[3]" />
-            <span>Isi Absensi Latihan</span>
-          </button>
+          <div className="min-w-0">
+            <p className="text-xs font-semibold text-emerald-700">
+              Asisten Pelatih · TA {activeTahunAjaran}
+            </p>
+            <h1 className="text-base sm:text-lg font-bold text-slate-900 truncate">
+              {currentUser.name}
+            </h1>
+            {currentUser.phone && (
+              <p className="text-xs text-slate-500 tabular-nums">HP: {currentUser.phone}</p>
+            )}
+          </div>
         </div>
+
+        <button
+          type="button"
+          onClick={handleOpenAdd}
+          className="flex items-center justify-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs px-4 py-2.5 rounded-xl transition cursor-pointer shrink-0"
+        >
+          <Plus className="w-4 h-4" />
+          <span>Isi Absensi Latihan</span>
+        </button>
       </div>
 
-      {/* Main Navigation Tabs */}
-      <div className="flex bg-white p-1.5 rounded-2xl border border-slate-200 shadow-xs gap-1">
-        <button
-          onClick={() => setActiveTab('rekap')}
-          className={`flex-1 py-2.5 px-3 rounded-xl font-bold text-xs transition flex items-center justify-center gap-2 ${
-            activeTab === 'rekap'
-              ? 'bg-emerald-600 text-white shadow-sm'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-          }`}
-        >
-          <Calendar className="w-4 h-4" />
-          <span>Rekap Kehadiran</span>
-        </button>
+      {/* Dropdown Navigation Bar */}
+      <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:px-4 sm:py-3 flex flex-wrap items-center justify-between gap-3">
+        <NavDropdown
+          groups={[
+            {
+              title: 'Menu Asisten',
+              items: [
+                { id: 'rekap', label: 'Rekap Kehadiran', badge: myAbsenList.length, icon: <Calendar className="w-4 h-4" /> },
+                { id: 'statistik', label: 'Statistik', icon: <BarChart3 className="w-4 h-4" /> },
+                { id: 'laporan', label: 'Laporan Bulanan', icon: <FileText className="w-4 h-4" /> }
+              ]
+            }
+          ] satisfies NavDropdownGroup<'rekap' | 'statistik' | 'laporan'>[]}
+          activeId={activeTab}
+          onSelect={setActiveTab}
+          menuLabel="Navigasi"
+        />
 
-        <button
-          onClick={() => setActiveTab('statistik')}
-          className={`flex-1 py-2.5 px-3 rounded-xl font-bold text-xs transition flex items-center justify-center gap-2 ${
-            activeTab === 'statistik'
-              ? 'bg-emerald-600 text-white shadow-sm'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-          }`}
-        >
-          <BarChart3 className="w-4 h-4" />
-          <span>Statistik Kehadiran</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('laporan')}
-          className={`flex-1 py-2.5 px-3 rounded-xl font-bold text-xs transition flex items-center justify-center gap-2 ${
-            activeTab === 'laporan'
-              ? 'bg-emerald-600 text-white shadow-sm'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-          }`}
-        >
-          <FileText className="w-4 h-4" />
-          <span>Laporan Bulanan (PDF/Cetak)</span>
-        </button>
+        <span className="text-xs text-slate-500 tabular-nums">
+          Total Log <strong className="text-slate-900">{myAbsenList.length}</strong> Sesi
+        </span>
       </div>
 
       {/* ======================= TAB 1: REKAP KEHADIRAN ======================= */}
@@ -410,44 +386,24 @@ export const AsistenPelatihDashboard: React.FC<AsistenPelatihDashboardProps> = (
         <div className="space-y-4">
           {/* Quick Metrics */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div className="p-3.5 bg-white rounded-2xl border border-slate-200 shadow-xs flex items-center justify-between">
-              <div>
-                <p className="text-xs text-slate-500 font-medium">Total Absensi</p>
-                <p className="text-xl font-black text-slate-900">{stats.total} Sesi</p>
-              </div>
-              <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
-                <Calendar className="w-5 h-5" />
-              </div>
+            <div className="p-4 bg-white rounded-2xl border border-slate-200">
+              <span className="text-xs text-slate-500 font-medium block">Total Absensi</span>
+              <p className="text-xl font-bold text-slate-900 mt-1 tabular-nums">{stats.total} Sesi</p>
             </div>
 
-            <div className="p-3.5 bg-white rounded-2xl border border-slate-200 shadow-xs flex items-center justify-between">
-              <div>
-                <p className="text-xs text-slate-500 font-medium">Total Hadir</p>
-                <p className="text-xl font-black text-emerald-600">{stats.hadir} Kali</p>
-              </div>
-              <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-                <CheckCircle2 className="w-5 h-5" />
-              </div>
+            <div className="p-4 bg-white rounded-2xl border border-slate-200">
+              <span className="text-xs text-slate-500 font-medium block">Total Hadir</span>
+              <p className="text-xl font-bold text-emerald-700 mt-1 tabular-nums">{stats.hadir} Kali</p>
             </div>
 
-            <div className="p-3.5 bg-white rounded-2xl border border-slate-200 shadow-xs flex items-center justify-between">
-              <div>
-                <p className="text-xs text-slate-500 font-medium">Izin & Sakit</p>
-                <p className="text-xl font-black text-amber-600">{stats.izin + stats.sakit} Kali</p>
-              </div>
-              <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
-                <Clock className="w-5 h-5" />
-              </div>
+            <div className="p-4 bg-white rounded-2xl border border-slate-200">
+              <span className="text-xs text-slate-500 font-medium block">Izin & Sakit</span>
+              <p className="text-xl font-bold text-amber-700 mt-1 tabular-nums">{stats.izin + stats.sakit} Kali</p>
             </div>
 
-            <div className="p-3.5 bg-white rounded-2xl border border-slate-200 shadow-xs flex items-center justify-between">
-              <div>
-                <p className="text-xs text-slate-500 font-medium">Persentase Kehadiran</p>
-                <p className="text-xl font-black text-teal-600">{stats.rate}%</p>
-              </div>
-              <div className="w-10 h-10 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center">
-                <TrendingUp className="w-5 h-5" />
-              </div>
+            <div className="p-4 bg-white rounded-2xl border border-slate-200">
+              <span className="text-xs text-slate-500 font-medium block">Tingkat Kehadiran</span>
+              <p className="text-xl font-bold text-slate-900 mt-1 tabular-nums">{stats.rate}%</p>
             </div>
           </div>
 
@@ -608,28 +564,28 @@ export const AsistenPelatihDashboard: React.FC<AsistenPelatihDashboardProps> = (
         <div className="space-y-5">
           {/* Main KPI Highlights */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div className="p-4 bg-gradient-to-br from-emerald-600 to-teal-700 text-white rounded-2xl shadow-sm">
-              <span className="text-xs font-medium text-emerald-100">Total Sesi Latihan</span>
-              <p className="text-3xl font-black mt-1">{stats.total}</p>
-              <span className="text-[10px] text-emerald-200 mt-1 block">Tahun Ajaran {activeTahunAjaran}</span>
+            <div className="p-4 bg-white border border-slate-200 rounded-2xl">
+              <span className="text-xs font-medium text-slate-500">Total Sesi Latihan</span>
+              <p className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">{stats.total}</p>
+              <span className="text-[11px] text-slate-400 mt-0.5 block">Tahun Ajaran {activeTahunAjaran}</span>
             </div>
 
-            <div className="p-4 bg-gradient-to-br from-blue-600 to-indigo-700 text-white rounded-2xl shadow-sm">
-              <span className="text-xs font-medium text-blue-100">Tingkat Kehadiran</span>
-              <p className="text-3xl font-black mt-1">{stats.rate}%</p>
-              <span className="text-[10px] text-blue-200 mt-1 block">Hadir + Tugas Luar</span>
+            <div className="p-4 bg-white border border-slate-200 rounded-2xl">
+              <span className="text-xs font-medium text-slate-500">Tingkat Kehadiran</span>
+              <p className="text-2xl font-bold text-emerald-700 mt-1 tabular-nums">{stats.rate}%</p>
+              <span className="text-[11px] text-slate-400 mt-0.5 block">Hadir & Tugas Luar</span>
             </div>
 
-            <div className="p-4 bg-gradient-to-br from-teal-600 to-cyan-700 text-white rounded-2xl shadow-sm">
-              <span className="text-xs font-medium text-teal-100">Hadir Mandiri</span>
-              <p className="text-3xl font-black mt-1">{stats.hadir}</p>
-              <span className="text-[10px] text-teal-200 mt-1 block">Sesi di Lokasi Latihan</span>
+            <div className="p-4 bg-white border border-slate-200 rounded-2xl">
+              <span className="text-xs font-medium text-slate-500">Hadir di Lokasi</span>
+              <p className="text-2xl font-bold text-blue-700 mt-1 tabular-nums">{stats.hadir}</p>
+              <span className="text-[11px] text-slate-400 mt-0.5 block">Sesi Pertemuan</span>
             </div>
 
-            <div className="p-4 bg-gradient-to-br from-amber-600 to-orange-700 text-white rounded-2xl shadow-sm">
-              <span className="text-xs font-medium text-amber-100">Izin / Sakit</span>
-              <p className="text-3xl font-black mt-1">{stats.izin + stats.sakit}</p>
-              <span className="text-[10px] text-amber-200 mt-1 block">Izin: {stats.izin} | Sakit: {stats.sakit}</span>
+            <div className="p-4 bg-white border border-slate-200 rounded-2xl">
+              <span className="text-xs font-medium text-slate-500">Izin / Sakit</span>
+              <p className="text-2xl font-bold text-amber-700 mt-1 tabular-nums">{stats.izin + stats.sakit}</p>
+              <span className="text-[11px] text-slate-400 mt-0.5 block tabular-nums">Izin: {stats.izin} · Sakit: {stats.sakit}</span>
             </div>
           </div>
 
@@ -754,7 +710,7 @@ export const AsistenPelatihDashboard: React.FC<AsistenPelatihDashboardProps> = (
           </div>
 
           {/* Printable Report Document Card */}
-          <div className="bg-white p-6 sm:p-8 rounded-3xl border border-slate-200 shadow-md printable-area space-y-6">
+          <div className="bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 printable-area space-y-6">
             {/* Header Surat / Kop Resmi */}
             <div className="flex items-center justify-between border-b-2 border-slate-900 pb-4">
               <div className="flex items-center gap-3">
@@ -901,26 +857,27 @@ export const AsistenPelatihDashboard: React.FC<AsistenPelatihDashboardProps> = (
 
       {/* ======================= MODAL FORM ISI ABSENSI ======================= */}
       {isFormOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
-          <div className="bg-white rounded-3xl max-w-xl w-full shadow-2xl border border-slate-200 overflow-hidden my-auto max-h-[90vh] flex flex-col">
+        <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
+          <div className="bg-white rounded-2xl max-w-xl w-full shadow-2xl border border-slate-200 overflow-hidden my-auto max-h-[90vh] flex flex-col">
             {/* Modal Header */}
-            <div className="bg-gradient-to-r from-emerald-800 to-teal-800 text-white p-4 sm:p-5 flex items-center justify-between">
+            <div className="bg-slate-900 text-white p-4 sm:p-5 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                <div className="p-2 bg-white/10 rounded-xl">
-                  <Calendar className="w-5 h-5" />
+                <div className="p-2 bg-slate-800 rounded-xl text-emerald-400">
+                  <Calendar className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="font-black text-sm sm:text-base">
+                  <h3 className="font-bold text-sm sm:text-base">
                     {editingId ? 'Edit Absensi Asisten' : 'Isi Absensi Asisten Pelatih'}
                   </h3>
-                  <p className="text-[11px] text-emerald-200">
+                  <p className="text-[11px] text-slate-400">
                     Catat kehadiran & pendampingan latihan di sekolah binaan
                   </p>
                 </div>
               </div>
               <button
+                type="button"
                 onClick={() => setIsFormOpen(false)}
-                className="p-1.5 rounded-full hover:bg-white/20 text-white/80 hover:text-white transition"
+                className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white transition cursor-pointer"
               >
                 <XCircle className="w-5 h-5" />
               </button>
@@ -1150,12 +1107,13 @@ export const AsistenPelatihDashboard: React.FC<AsistenPelatihDashboardProps> = (
           className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4"
           onClick={() => setViewingPhotoUrl(null)}
         >
-          <div className="max-w-2xl w-full bg-white rounded-3xl overflow-hidden shadow-2xl p-2 relative" onClick={(e) => e.stopPropagation()}>
+          <div className="max-w-2xl w-full bg-white rounded-2xl overflow-hidden shadow-2xl p-2 relative" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between p-3 border-b border-slate-100">
               <span className="text-xs font-bold text-slate-800">Bukti Foto Dokumentasi Kegiatan</span>
               <button
+                type="button"
                 onClick={() => setViewingPhotoUrl(null)}
-                className="p-1 rounded-full text-slate-400 hover:text-slate-700"
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 cursor-pointer"
               >
                 <XCircle className="w-5 h-5" />
               </button>
@@ -1164,7 +1122,7 @@ export const AsistenPelatihDashboard: React.FC<AsistenPelatihDashboardProps> = (
               <img
                 src={viewingPhotoUrl}
                 alt="Dokumentasi Full"
-                className="w-full max-h-[75vh] object-contain rounded-2xl"
+                className="w-full max-h-[75vh] object-contain rounded-xl"
               />
             </div>
           </div>

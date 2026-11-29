@@ -9,6 +9,7 @@ import { PenilaianAnggota } from './PenilaianAnggota';
 import { SekolahManager } from './SekolahManager';
 import { RekapPdf } from './RekapPdf';
 import { AuditPresensi } from './AuditPresensi';
+import { NavDropdown, NavDropdownGroup } from './NavDropdown';
 import { formatNamaKapital } from '../utils/nameFormatter';
 import { BULAN_OPTIONS, getCurrentMonthName, getLocalDateString, parseLocalDate } from '../utils/dateUtils';
 import { askConfirm, showToast } from '../utils/uiDialogs';
@@ -81,7 +82,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onOpenManageTahunAjaran,
   onDataChanged
 }) => {
-  const [activeTab, setActiveTab] = useState<'pelatih' | 'sekolah' | 'absensi' | 'penilaian' | 'laporan' | 'audit' | 'statistik' | 'progres' | 'dokumentasi' | 'event'>('pelatih');
+  const [activeTab, setActiveTab] = useState<'pelatih' | 'sekolah' | 'absensi' | 'penilaian' | 'laporan' | 'audit' | 'statistik' | 'dokumentasi' | 'event'>('pelatih');
   const [absensiSubTab, setAbsensiSubTab] = useState<'siswa' | 'pelatih' | 'asisten'>('siswa');
   const [userRoleFilter, setUserRoleFilter] = useState<'all' | 'pelatih' | 'asisten_pelatih'>('all');
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -121,6 +122,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   // Form states for Adding Absen Manual
   const [addSekolahId, setAddSekolahId] = useState<string>('');
   const [addAnggotaId, setAddAnggotaId] = useState<string>('');
+  const [addAnggotaSearch, setAddAnggotaSearch] = useState<string>('');
   const [addBulan, setAddBulan] = useState<string>(getCurrentMonthName());
   const [addKolomIndex, setAddKolomIndex] = useState<number>(1);
   const [addTanggal, setAddTanggal] = useState<string>(getLocalDateString());
@@ -651,6 +653,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setAddSekolahId(defaultSch);
     const schoolMembers = anggotaList.filter(a => a.sekolahId === defaultSch);
     setAddAnggotaId(schoolMembers[0]?.id || '');
+    setAddAnggotaSearch('');
     setAddBulan(filterAbsenBulan !== 'all' ? filterAbsenBulan : getCurrentMonthName());
     setAddKolomIndex(1);
     setAddTanggal(getLocalDateString());
@@ -662,6 +665,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setAddSekolahId(schId);
     const schoolMembers = anggotaList.filter(a => a.sekolahId === schId);
     setAddAnggotaId(schoolMembers[0]?.id || '');
+    setAddAnggotaSearch('');
   };
 
   const handleSaveNewAbsen = (e: React.FormEvent) => {
@@ -690,9 +694,41 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     onDataChanged();
   };
 
+  const pendingVerifikasiCount = useMemo(
+    () => absenPelatihList.filter(a => (a.statusVerifikasiAdmin || 'menunggu') === 'menunggu').length,
+    [absenPelatihList]
+  );
+
+  const navGroups: NavDropdownGroup<typeof activeTab>[] = [
+    {
+      title: 'Pengawasan & Presensi',
+      items: [
+        { id: 'absensi', label: 'Absensi & Jurnal', badge: pendingVerifikasiCount > 0 ? pendingVerifikasiCount : undefined, icon: <ClipboardList className="w-4 h-4" /> },
+        { id: 'audit', label: 'Audit Presensi', icon: <AlertTriangle className="w-4 h-4" />, highlight: true },
+        { id: 'statistik', label: 'Statistik', icon: <BarChart3 className="w-4 h-4" /> }
+      ]
+    },
+    {
+      title: 'Data Utama',
+      items: [
+        { id: 'pelatih', label: 'Pelatih & Asisten', badge: pelatihUsers.length + asistenUsers.length, icon: <Users className="w-4 h-4" /> },
+        { id: 'sekolah', label: 'Sekolah Binaan', badge: sekolahList.length, icon: <School className="w-4 h-4" /> },
+        { id: 'event', label: 'Event Sekolah', badge: eventsList.length, icon: <Sparkles className="w-4 h-4" /> }
+      ]
+    },
+    {
+      title: 'Laporan & Arsip',
+      items: [
+        { id: 'laporan', label: 'Laporan Resmi', icon: <FileText className="w-4 h-4" /> },
+        { id: 'penilaian', label: 'Nilai Siswa', icon: <Award className="w-4 h-4" /> },
+        { id: 'dokumentasi', label: 'Galeri Foto', icon: <Camera className="w-4 h-4" /> }
+      ]
+    }
+  ];
+
   return (
     <div className="space-y-4">
-      {/* Compact Workspace Header */}
+      {/* Compact Workspace Header & KPI Summary */}
       <div className="bg-white rounded-2xl border border-slate-200 px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="p-2 bg-slate-900 text-amber-400 rounded-xl">
@@ -701,32 +737,44 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           <div>
             <h2 className="text-sm sm:text-base font-bold text-slate-900">Panel Administrator</h2>
             <p className="text-xs text-slate-500">
-              Tahun Ajaran Aktif: <strong className="text-slate-800">{activeTahunAjaran}</strong>
+              Tahun Ajaran Aktif · <strong className="text-slate-800">{activeTahunAjaran}</strong>
             </p>
           </div>
         </div>
 
-        {onOpenManageTahunAjaran && (
-          <button
-            type="button"
-            onClick={onOpenManageTahunAjaran}
-            className="flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs px-3.5 py-2 rounded-xl transition cursor-pointer"
-          >
-            <Settings className="w-3.5 h-3.5 text-amber-400" />
-            <span>Tahun Ajaran</span>
-          </button>
-        )}
+        <div className="flex items-center gap-2">
+          {pendingVerifikasiCount > 0 && (
+            <button
+              type="button"
+              onClick={() => { setActiveTab('absensi'); setAbsensiSubTab('pelatih'); }}
+              className="flex items-center gap-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-semibold text-xs px-3 py-1.5 rounded-xl transition cursor-pointer tabular-nums"
+            >
+              <Clock className="w-3.5 h-3.5 text-amber-600" />
+              <span>{pendingVerifikasiCount} Jurnal Menunggu</span>
+            </button>
+          )}
+          {onOpenManageTahunAjaran && (
+            <button
+              type="button"
+              onClick={onOpenManageTahunAjaran}
+              className="flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs px-3.5 py-2 rounded-xl transition cursor-pointer"
+            >
+              <Settings className="w-3.5 h-3.5 text-amber-400" />
+              <span>Tahun Ajaran</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Clean KPI Strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <button
           type="button"
           onClick={() => setActiveTab('pelatih')}
           className="text-left p-3.5 bg-white rounded-2xl border border-slate-200 hover:border-slate-300 transition cursor-pointer"
         >
-          <span className="text-xs text-slate-500 font-medium block">Pelatih</span>
-          <p className="text-xl font-bold text-slate-900 mt-0.5 tabular-nums">{pelatihUsers.length}</p>
+          <span className="text-xs text-slate-500 font-medium block">Pelatih & Asisten</span>
+          <p className="text-xl font-bold text-slate-900 mt-0.5 tabular-nums">{pelatihUsers.length + asistenUsers.length}</p>
         </button>
 
         <button
@@ -755,143 +803,26 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           <span className="text-xs text-slate-500 font-medium block">Jurnal Pelatih</span>
           <p className="text-xl font-bold text-slate-900 mt-0.5 tabular-nums">{absenPelatihList.length}</p>
         </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('absensi')}
-          className="text-left p-3.5 bg-white rounded-2xl border border-slate-200 hover:border-slate-300 transition col-span-2 sm:col-span-1 cursor-pointer"
-        >
-          <span className="text-xs text-slate-500 font-medium block">Total Anggota</span>
-          <p className="text-xl font-bold text-slate-900 mt-0.5 tabular-nums">{anggotaList.length}</p>
-        </button>
       </div>
 
-      {/* Main Admin Workspace */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5">
-        {/* Clean Navigation Tabs */}
-        <div className="border-b border-slate-200 pb-3 mb-4">
-          <div className="lg:hidden relative">
-            <select
-              value={activeTab}
-              onChange={(e) => setActiveTab(e.target.value as any)}
-              className="w-full appearance-none bg-slate-50 font-semibold text-slate-800 border border-slate-300 rounded-xl px-3.5 py-2 pr-8 text-xs focus:ring-2 focus:ring-blue-500 cursor-pointer"
-            >
-              <option value="pelatih">Kelola Pelatih ({pelatihUsers.length})</option>
-              <option value="sekolah">Kelola Sekolah ({sekolahList.length})</option>
-              <option value="absensi">Rekap Absensi & Jurnal</option>
-              <option value="audit">Audit Presensi</option>
-              <option value="penilaian">Nilai Siswa</option>
-              <option value="laporan">Laporan Kegiatan</option>
-              <option value="statistik">Statistik</option>
-              <option value="event">Event ({eventsList.length})</option>
-              <option value="dokumentasi">Galeri Foto</option>
-            </select>
-            <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2.5 text-slate-500">
-              <ChevronDown className="w-4 h-4" />
-            </div>
-          </div>
+      {/* Dropdown Navigation Bar */}
+      <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:px-4 sm:py-3 flex flex-wrap items-center justify-between gap-3">
+        <NavDropdown
+          groups={navGroups}
+          activeId={activeTab}
+          onSelect={setActiveTab}
+          menuLabel="Menu Admin"
+        />
 
-          <div className="hidden lg:flex items-center gap-1 overflow-x-auto">
-            <button
-              type="button"
-              onClick={() => setActiveTab('pelatih')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
-                activeTab === 'pelatih' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-              }`}
-            >
-              <Users className="w-3.5 h-3.5" />
-              <span>Pelatih ({pelatihUsers.length})</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('sekolah')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
-                activeTab === 'sekolah' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-              }`}
-            >
-              <School className="w-3.5 h-3.5" />
-              <span>Sekolah ({sekolahList.length})</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('absensi')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
-                activeTab === 'absensi' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-              }`}
-            >
-              <ClipboardList className="w-3.5 h-3.5" />
-              <span>Absensi & Jurnal</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('audit')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
-                activeTab === 'audit' ? 'bg-rose-600 text-white' : 'text-slate-600 hover:text-rose-700 hover:bg-rose-50'
-              }`}
-            >
-              <AlertTriangle className="w-3.5 h-3.5" />
-              <span>Audit Presensi</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('penilaian')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
-                activeTab === 'penilaian' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-              }`}
-            >
-              <Award className="w-3.5 h-3.5" />
-              <span>Nilai Siswa</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('laporan')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
-                activeTab === 'laporan' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-              }`}
-            >
-              <FileText className="w-3.5 h-3.5" />
-              <span>Laporan</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('statistik')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
-                activeTab === 'statistik' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-              }`}
-            >
-              <BarChart3 className="w-3.5 h-3.5" />
-              <span>Statistik</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('event')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
-                activeTab === 'event' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-              }`}
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>Event ({eventsList.length})</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('dokumentasi')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
-                activeTab === 'dokumentasi' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-              }`}
-            >
-              <Camera className="w-3.5 h-3.5" />
-              <span>Galeri Foto</span>
-            </button>
-          </div>
+        <div className="flex items-center gap-3 text-xs text-slate-500 tabular-nums">
+          <span>
+            Total Anggota <strong className="text-slate-900">{anggotaList.length}</strong>
+          </span>
         </div>
+      </div>
+
+      {/* Main Content Panel */}
+      <div className="min-w-0 bg-white rounded-2xl border border-slate-200 p-4 sm:p-5">
 
         {/* TAB 1: KELOLA AKUN PELATIH / COACH MANAGEMENT */}
         {activeTab === 'pelatih' && (
@@ -948,83 +879,68 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   : absenPelatihList.filter(a => a.pelatihId === u.id).length;
 
                 return (
-                  <div 
-                    key={u.id} 
-                    className={`p-4 border rounded-2xl transition flex flex-col justify-between shadow-xs ${
-                      isAsisten 
-                        ? 'bg-emerald-50/40 hover:bg-emerald-50 border-emerald-200/80' 
-                        : 'bg-slate-50 hover:bg-blue-50/40 border-slate-200'
-                    }`}
+                  <div
+                    key={u.id}
+                    className="p-4 bg-white border border-slate-200 hover:border-slate-300 rounded-2xl transition flex flex-col justify-between"
                   >
                     <div>
-                      <div className="flex items-start justify-between gap-2 mb-2.5">
-                        <div className="flex items-center gap-2.5">
-                          <div className={`w-11 h-11 rounded-xl font-black flex items-center justify-center text-sm shadow-xs ${
+                      <div className="flex items-start justify-between gap-2 mb-3">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className={`w-10 h-10 rounded-xl font-bold flex items-center justify-center text-xs shrink-0 ${
                             isAsisten ? 'bg-emerald-600 text-white' : 'bg-blue-600 text-white'
                           }`}>
                             {u.name.substring(0, 2).toUpperCase()}
                           </div>
-                          <div>
-                            <div className="flex items-center gap-1.5">
-                              <h4 className="font-extrabold text-slate-900 text-sm leading-tight">{u.name}</h4>
-                            </div>
-                            <span className={`inline-block text-[10px] font-bold px-2 py-0.5 rounded-md mt-0.5 ${
-                              isAsisten ? 'bg-emerald-100 text-emerald-800 border border-emerald-300' : 'bg-blue-100 text-blue-800 border border-blue-300'
-                            }`}>
-                              {isAsisten ? 'Asisten Pelatih' : 'Coach / Pelatih'}
-                            </span>
+                          <div className="min-w-0">
+                            <h4 className="font-bold text-slate-900 text-sm leading-tight truncate">{u.name}</h4>
+                            <p className="text-[11px] text-slate-500 mt-0.5">
+                              {isAsisten ? 'Asisten Pelatih' : 'Pelatih'} · @{u.username}
+                            </p>
                           </div>
                         </div>
 
-                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                          u.active !== false ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'
+                        <span className={`text-[11px] font-semibold shrink-0 ${
+                          u.active !== false ? 'text-emerald-700' : 'text-rose-600'
                         }`}>
                           {u.active !== false ? 'Aktif' : 'Nonaktif'}
                         </span>
                       </div>
 
-                      <div className="space-y-1.5 text-xs text-slate-600 bg-white p-3 rounded-xl border border-slate-200 mb-3 shadow-2xs">
-                        <div className="flex justify-between items-center">
-                          <span className="text-slate-400">Username Login:</span>
-                          <strong className="font-mono text-slate-800 bg-slate-100 px-2 py-0.5 rounded text-[11px]">{u.username}</strong>
-                        </div>
+                      <div className="space-y-1.5 text-xs text-slate-600 border-t border-slate-100 pt-3 mb-3">
                         {u.specialty && (
-                          <div className="flex justify-between items-center">
-                            <span className="text-slate-400">Spesialisasi:</span>
-                            <span className="font-semibold text-slate-800 truncate max-w-[170px]">{u.specialty}</span>
+                          <div className="flex justify-between items-center gap-2">
+                            <span className="text-slate-400">Spesialisasi</span>
+                            <span className="font-medium text-slate-800 truncate max-w-[175px]">{u.specialty}</span>
                           </div>
                         )}
                         {u.nip && (
-                          <div className="flex justify-between items-center">
-                            <span className="text-slate-400">NIP:</span>
-                            <span className="font-mono text-slate-700">{u.nip}</span>
+                          <div className="flex justify-between items-center gap-2">
+                            <span className="text-slate-400">NIP</span>
+                            <span className="font-mono text-slate-700 text-[11px]">{u.nip}</span>
                           </div>
                         )}
                         {u.phone && (
-                          <div className="flex justify-between items-center">
-                            <span className="text-slate-400">No. WhatsApp:</span>
-                            <span className="font-medium text-slate-700">{u.phone}</span>
+                          <div className="flex justify-between items-center gap-2">
+                            <span className="text-slate-400">WhatsApp</span>
+                            <span className="font-medium text-slate-700 tabular-nums">{u.phone}</span>
                           </div>
                         )}
                         {!isAsisten && (
-                          <div className="pt-1 border-t border-slate-100">
-                            <span className="text-slate-400 block text-[11px] mb-1">Sekolah yang Ditugaskan:</span>
+                          <div className="pt-1.5 border-t border-slate-100">
+                            <span className="text-slate-400 block text-[11px] mb-1">Sekolah Binaan</span>
                             {coachedSchools.length === 0 ? (
-                              <span className="text-[11px] text-amber-700 italic bg-amber-50 px-2 py-0.5 rounded block">
-                                Belum ada sekolah (atur di tab Kelola Sekolah)
+                              <span className="text-[11px] text-amber-700 block">
+                                Belum ditugaskan (atur di menu Sekolah Binaan)
                               </span>
                             ) : (
                               <div className="space-y-1">
                                 {coachedSchools.map(sch => {
                                   const isLead = sch.pelatihId === u.id;
                                   return (
-                                    <div key={sch.id} className="text-[11px] font-semibold text-indigo-900 bg-indigo-50 px-2 py-1 rounded flex items-center justify-between gap-1 border border-indigo-100">
-                                      <span className="flex items-center gap-1 truncate">
-                                        <School className="w-3 h-3 text-indigo-600 shrink-0" />
-                                        <span className="truncate">{sch.namaSekolah}</span>
-                                      </span>
-                                      <span className={`text-[9px] font-extrabold px-1.5 py-0.2 rounded shrink-0 ${
-                                        isLead ? 'bg-blue-100 text-blue-800' : 'bg-purple-100 text-purple-800'
+                                    <div key={sch.id} className="text-[11px] font-medium text-slate-800 bg-slate-50 px-2 py-1 rounded-lg flex items-center justify-between gap-2 border border-slate-200/70">
+                                      <span className="truncate">{sch.namaSekolah}</span>
+                                      <span className={`text-[10px] font-semibold shrink-0 ${
+                                        isLead ? 'text-blue-700' : 'text-slate-500'
                                       }`}>
                                         {isLead ? 'Utama' : 'Kolaborator'}
                                       </span>
@@ -1035,26 +951,28 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             )}
                           </div>
                         )}
-                        <div className="flex justify-between items-center pt-1 border-t border-slate-100">
-                          <span className="text-slate-400">Total Absen Log:</span>
-                          <strong className={isAsisten ? 'text-emerald-700' : 'text-blue-700'}>
+                        <div className="flex justify-between items-center pt-1.5 border-t border-slate-100">
+                          <span className="text-slate-400">Total Sesi Log</span>
+                          <strong className="text-slate-900 tabular-nums">
                             {sessionsLogged} Sesi
                           </strong>
                         </div>
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-end gap-1.5 pt-2 border-t border-slate-200/60">
+                    <div className="flex items-center justify-end gap-1.5 pt-2.5 border-t border-slate-100">
                       <button
+                        type="button"
                         onClick={() => openEditModal(u)}
-                        className="px-2.5 py-1 text-xs font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-lg transition flex items-center gap-1 cursor-pointer"
+                        className="px-2.5 py-1.5 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-lg transition flex items-center gap-1 cursor-pointer"
                       >
                         <Edit2 className="w-3.5 h-3.5" />
                         <span>Edit</span>
                       </button>
                       <button
+                        type="button"
                         onClick={() => handleDeleteUser(u.id, u.name)}
-                        className="px-2.5 py-1 text-xs font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-lg transition flex items-center gap-1 cursor-pointer"
+                        className="px-2.5 py-1.5 text-xs font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-lg transition flex items-center gap-1 cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                         <span>Hapus</span>
@@ -1467,8 +1385,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               <td className="p-3">
                                 <span className="font-bold text-blue-900 block">{coach?.name || item.pelatihNama || 'Pelatih 1'}</span>
                                 {item.pelatih2Nama && (
-                                  <span className="text-[11px] font-semibold text-indigo-700 block mt-0.5">
-                                    🤝 {item.pelatih2Nama}
+                                  <span className="text-[11px] font-medium text-slate-600 block mt-0.5">
+                                    Kolaborator: {item.pelatih2Nama}
                                   </span>
                                 )}
                               </td>
@@ -1773,7 +1691,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             />
           </div>
         )}
-      </div>
+        </div>
 
       {/* Modal Add/Edit User (Coach or Assistant) */}
       {isModalOpen && (
@@ -1801,8 +1719,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   onChange={(e) => setRole(e.target.value as UserRole)}
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-900 focus:ring-2 focus:ring-blue-500 focus:outline-none"
                 >
-                  <option value="pelatih">🎺 Coach (Pelatih)</option>
-                  <option value="asisten_pelatih">👥 Asisten Pelatih</option>
+                  <option value="pelatih">Coach (Pelatih)</option>
+                  <option value="asisten_pelatih">Asisten Pelatih</option>
                 </select>
               </div>
 
@@ -1904,7 +1822,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4"
           onClick={() => setPreviewPhotoUrl(null)}
         >
-          <div className="max-w-xl w-full bg-white rounded-3xl overflow-hidden shadow-2xl p-2" onClick={(e) => e.stopPropagation()}>
+          <div className="max-w-xl w-full bg-white rounded-2xl overflow-hidden shadow-2xl p-2" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between p-3 border-b border-slate-100">
               <span className="text-xs font-bold text-slate-800">Foto Bukti Dokumentasi</span>
               <button onClick={() => setPreviewPhotoUrl(null)} className="text-slate-400 hover:text-slate-700 cursor-pointer">
@@ -1912,7 +1830,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </button>
             </div>
             <div className="p-2">
-              <img src={previewPhotoUrl} alt="Bukti Foto" className="w-full max-h-[70vh] object-contain rounded-2xl" />
+              <img src={previewPhotoUrl} alt="Bukti Foto" className="w-full max-h-[70vh] object-contain rounded-xl" />
             </div>
           </div>
         </div>
@@ -1920,16 +1838,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
       {/* Modal Edit Presensi Anggota */}
       {isEditAbsenModalOpen && editingAbsenEntry && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white w-full max-w-md rounded-3xl shadow-2xl overflow-hidden border border-slate-200 animate-scale-up">
-            <div className="bg-gradient-to-r from-blue-700 to-indigo-800 text-white p-4 sm:p-5 flex items-center justify-between">
+        <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden border border-slate-200 animate-scale-up">
+            <div className="bg-slate-900 text-white p-4 sm:p-5 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                <div className="p-2 bg-white/20 rounded-xl">
-                  <Edit2 className="w-5 h-5 text-white" />
+                <div className="p-2 bg-slate-800 rounded-xl">
+                  <Edit2 className="w-4 h-4 text-blue-400" />
                 </div>
                 <div>
-                  <h3 className="font-extrabold text-sm sm:text-base">Edit Presensi Anggota</h3>
-                  <p className="text-xs text-blue-100">Koreksi status dan rincian kehadiran</p>
+                  <h3 className="font-bold text-sm sm:text-base">Edit Presensi Anggota</h3>
+                  <p className="text-xs text-slate-400">Koreksi status dan rincian kehadiran</p>
                 </div>
               </div>
               <button
@@ -2047,14 +1965,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       {/* Modal Reset Absensi Anggota */}
       {isResetAbsenModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white w-full max-w-md rounded-3xl shadow-2xl overflow-hidden border border-slate-200 animate-scale-up">
+          <div className="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden border border-slate-200 animate-scale-up">
             <div className="bg-rose-700 text-white p-4 sm:p-5 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                <div className="p-2 bg-white/20 rounded-xl">
-                  <RotateCcw className="w-5 h-5 text-white" />
+                <div className="p-2 bg-rose-800 rounded-xl">
+                  <RotateCcw className="w-4 h-4 text-white" />
                 </div>
                 <div>
-                  <h3 className="font-extrabold text-sm sm:text-base">Reset Data Absensi</h3>
+                  <h3 className="font-bold text-sm sm:text-base">Reset Data Absensi</h3>
                   <p className="text-xs text-rose-100">Hapus atau kosongkan rekaman kehadiran anggota</p>
                 </div>
               </div>
@@ -2162,15 +2080,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       {/* Modal Catat Presensi Manual */}
       {isAddAbsenModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white w-full max-w-md rounded-3xl shadow-2xl overflow-hidden border border-slate-200 animate-scale-up">
-            <div className="bg-gradient-to-r from-blue-700 to-indigo-800 text-white p-4 sm:p-5 flex items-center justify-between">
+          <div className="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden border border-slate-200 animate-scale-up">
+            <div className="bg-slate-900 text-white p-4 sm:p-5 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                <div className="p-2 bg-white/20 rounded-xl">
-                  <PlusCircle className="w-5 h-5 text-white" />
+                <div className="p-2 bg-slate-800 rounded-xl">
+                  <PlusCircle className="w-4 h-4 text-blue-400" />
                 </div>
                 <div>
-                  <h3 className="font-extrabold text-sm sm:text-base">Catat Presensi Anggota</h3>
-                  <p className="text-xs text-blue-100">Tambah kehadiran manual siswa</p>
+                  <h3 className="font-bold text-sm sm:text-base">Catat Presensi Anggota</h3>
+                  <p className="text-xs text-slate-400">Tambah kehadiran manual siswa</p>
                 </div>
               </div>
               <button
@@ -2198,25 +2116,90 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </select>
               </div>
 
-              {/* Pilih Anggota */}
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Pilih Anggota Siswa:</label>
-                <select
-                  value={addAnggotaId}
-                  onChange={(e) => setAddAnggotaId(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-800 focus:ring-2 focus:ring-blue-500"
-                  required
-                >
-                  <option value="">-- Pilih Nama Siswa --</option>
-                  {anggotaList
-                    .filter(a => a.sekolahId === addSekolahId)
-                    .map(a => (
-                      <option key={a.id} value={a.id}>
-                        {formatNamaKapital(a.nama)} ({a.divisiNama || 'Umum'} - {a.kelas || '-'})
+              {/* Pilih Anggota dengan Pencarian */}
+              {(() => {
+                const schoolMembers = anggotaList.filter(a => a.sekolahId === addSekolahId);
+                const query = addAnggotaSearch.trim().toLowerCase();
+                const filteredMembers = query
+                  ? schoolMembers.filter(a =>
+                      a.nama.toLowerCase().includes(query) ||
+                      (a.divisiNama || '').toLowerCase().includes(query) ||
+                      (a.kelas || '').toLowerCase().includes(query)
+                    )
+                  : schoolMembers;
+
+                return (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <label className="block text-xs font-bold text-slate-700">Pilih Anggota Siswa:</label>
+                      {schoolMembers.length > 0 && (
+                        <span className="text-[10px] font-semibold text-slate-500 tabular-nums">
+                          {filteredMembers.length}/{schoolMembers.length} siswa
+                        </span>
+                      )}
+                    </div>
+                    <div className="relative">
+                      <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="text"
+                        value={addAnggotaSearch}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setAddAnggotaSearch(val);
+                          const q = val.trim().toLowerCase();
+                          const nextMatches = q
+                            ? schoolMembers.filter(a =>
+                                a.nama.toLowerCase().includes(q) ||
+                                (a.divisiNama || '').toLowerCase().includes(q) ||
+                                (a.kelas || '').toLowerCase().includes(q)
+                              )
+                            : schoolMembers;
+                          if (nextMatches.length > 0 && !nextMatches.some(a => a.id === addAnggotaId)) {
+                            setAddAnggotaId(nextMatches[0].id);
+                          } else if (nextMatches.length === 0) {
+                            setAddAnggotaId('');
+                          }
+                        }}
+                        placeholder="Cari nama siswa, kelas, atau divisi..."
+                        className="w-full pl-8 pr-8 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:bg-white focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                      />
+                      {addAnggotaSearch && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAddAnggotaSearch('');
+                            if (!addAnggotaId && schoolMembers.length > 0) {
+                              setAddAnggotaId(schoolMembers[0].id);
+                            }
+                          }}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 text-slate-400 hover:text-slate-700 rounded-full hover:bg-slate-200 transition cursor-pointer"
+                          title="Reset pencarian"
+                          aria-label="Reset pencarian"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                    <select
+                      value={addAnggotaId}
+                      onChange={(e) => setAddAnggotaId(e.target.value)}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-800 focus:ring-2 focus:ring-blue-500"
+                      required
+                    >
+                      <option value="">
+                        {filteredMembers.length === 0
+                          ? '-- Tidak ada siswa yang cocok --'
+                          : '-- Pilih Nama Siswa --'}
                       </option>
-                    ))}
-                </select>
-              </div>
+                      {filteredMembers.map(a => (
+                        <option key={a.id} value={a.id}>
+                          {formatNamaKapital(a.nama)} ({a.divisiNama || 'Umum'} - {a.kelas || '-'})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                );
+              })()}
 
               {/* Status Kehadiran Selector */}
               <div>
@@ -2386,15 +2369,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/75 backdrop-blur-xs animate-fade-in overflow-y-auto">
             <div className="bg-white w-full max-w-2xl rounded-2xl shadow-2xl border border-slate-200 overflow-hidden my-auto max-h-[92vh] flex flex-col">
               {/* Modal Header */}
-              <div className="px-5 py-4 bg-gradient-to-r from-blue-900 via-indigo-900 to-slate-900 text-white flex items-center justify-between shrink-0">
+              <div className="px-5 py-4 bg-slate-900 text-white flex items-center justify-between shrink-0">
                 <div className="flex items-center gap-2.5">
-                  <div className="p-2 bg-blue-600/80 rounded-xl text-white">
+                  <div className="p-2 bg-slate-800 rounded-xl text-blue-400">
                     <ClipboardList className="w-5 h-5" />
                   </div>
                   <div>
-                    <h3 className="font-black text-base tracking-tight">Detail Jurnal Kegiatan Pelatih</h3>
-                    <p className="text-xs text-blue-200 font-medium mt-0.5">
-                      {school?.namaSekolah || 'Sekolah'} — {selectedJurnalDetail.hariTanggalFormat || selectedJurnalDetail.tanggal}
+                    <h3 className="font-bold text-base tracking-tight">Detail Jurnal Kegiatan Pelatih</h3>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      {school?.namaSekolah || 'Sekolah'} · {selectedJurnalDetail.hariTanggalFormat || selectedJurnalDetail.tanggal}
                     </p>
                   </div>
                 </div>

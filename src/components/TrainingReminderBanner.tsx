@@ -47,22 +47,19 @@ export const TrainingReminderBanner: React.FC<TrainingReminderBannerProps> = ({
   };
 
   return (
-    <div className="bg-amber-50 border border-amber-300 text-slate-900 px-4 py-3 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-      <div className="flex items-start gap-3">
-        <div className="p-2 bg-amber-500 text-white rounded-xl shrink-0 mt-0.5">
+    <div className="bg-amber-50 border border-amber-200 text-slate-900 px-4 py-3 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="flex items-start gap-3 min-w-0">
+        <div className="p-2 bg-amber-500 text-white rounded-xl shrink-0">
           <Bell className="w-4 h-4" />
         </div>
-        <div>
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-[11px] font-bold text-amber-800 uppercase tracking-wide">
-              Pengingat Latihan
-            </span>
-            <span className="text-xs font-bold text-slate-900">
-              • {primaryItem.timeRemainingText}
-            </span>
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 flex-wrap text-xs">
+            <span className="font-semibold text-amber-800">Pengingat Latihan</span>
+            <span className="text-slate-400">·</span>
+            <span className="font-semibold text-slate-900">{primaryItem.timeRemainingText}</span>
           </div>
-          <p className="font-bold text-sm text-slate-900 mt-0.5">
-            {primaryItem.sekolah?.namaSekolah || 'Sekolah Binaan'} — {primaryItem.tanggalLabel || primaryItem.hari} ({primaryItem.jamMulai} - {primaryItem.jamSelesai} WIB)
+          <p className="font-semibold text-sm text-slate-900 mt-0.5 truncate">
+            {primaryItem.sekolah?.namaSekolah || 'Sekolah Binaan'} · {primaryItem.tanggalLabel || primaryItem.hari} ({primaryItem.jamMulai} - {primaryItem.jamSelesai} WIB)
           </p>
         </div>
       </div>
@@ -86,6 +83,7 @@ export const TrainingReminderBanner: React.FC<TrainingReminderBannerProps> = ({
           onClick={() => handleDismiss(primaryItem.jadwal.id)}
           className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-amber-100 rounded-lg transition cursor-pointer"
           title="Tutup Pengingat"
+          aria-label="Tutup Pengingat"
         >
           <X className="w-4 h-4" />
         </button>

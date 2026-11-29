@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Html5Qrcode } from 'html5-qrcode';
-import { QrCode, Camera, Upload, CheckCircle2, XCircle, X, AlertCircle, Sparkles, Volume2, History, RefreshCw, Calendar } from 'lucide-react';
+import { QrCode, Camera, Upload, CheckCircle2, XCircle, X, AlertCircle, Sparkles, Volume2, History, RefreshCw, Calendar, Search } from 'lucide-react';
 import { Anggota, JadwalLatihan } from '../types';
 import { StorageService } from '../data/storage';
 import { StudentWetSignature } from '../utils/studentSignature';
@@ -43,6 +43,7 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
   const [successToast, setSuccessToast] = useState<string | null>(null);
   const [scannedHistory, setScannedHistory] = useState<ScannedHistoryItem[]>([]);
   const [isScanningCamera, setIsScanningCamera] = useState(false);
+  const [manualSearchTerm, setManualSearchTerm] = useState<string>('');
 
   const schoolJadwalList = (jadwalList.length > 0 ? jadwalList : StorageService.getJadwal())
     .filter(j => j.sekolahId === selectedSekolahId)
@@ -82,6 +83,7 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
       setDuplicateWarningStudent(null);
       setSuccessToast(null);
       setCameraError(null);
+      setManualSearchTerm('');
       lastScannedCodeRef.current = '';
       lastScanTimestampRef.current = 0;
 
@@ -101,8 +103,40 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
 
   const qrRegionId = 'qr-reader-element';
   const html5QrcodeRef = useRef<Html5Qrcode | null>(null);
+  const cameraSessionRef = useRef<number>(0);
+  const cameraOpQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const isMountedRef = useRef<boolean>(true);
   const lastScannedCodeRef = useRef<string>('');
   const lastScanTimestampRef = useRef<number>(0);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  // Guard against html5-qrcode's internal un-awaited video.play() Promise rejecting
+  // with AbortError if media stream initialization overlaps with modal teardown.
+  useEffect(() => {
+    const handleUnhandledRejection = (event: PromiseRejectionEvent) => {
+      const reason = event.reason;
+      const msg = typeof reason === 'string' ? reason : reason?.message || '';
+      const name = reason?.name || '';
+      if (
+        name === 'AbortError' ||
+        msg.includes('play() request was interrupted because the media was removed from the document') ||
+        msg.includes('The play() request was interrupted')
+      ) {
+        event.preventDefault();
+      }
+    };
+
+    window.addEventListener('unhandledrejection', handleUnhandledRejection);
+    return () => {
+      window.removeEventListener('unhandledrejection', handleUnhandledRejection);
+    };
+  }, []);
 
   const allAnggota = StorageService.getAnggota();
   const schoolAnggota = allAnggota.filter(a => a.sekolahId === selectedSekolahId);
@@ -177,19 +211,64 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
     }
   };
 
-  useEffect(() => {
-    if (isOpen && activeTab === 'camera') {
-      startCamera();
-    } else {
-      stopCamera();
-    }
-    return () => {
-      stopCamera();
-    };
-  }, [isOpen, activeTab, cameraFacingMode]);
+  const waitForQrVideoSettled = async (containerId: string) => {
+    const container = document.getElementById(containerId);
+    const video = container?.querySelector('video');
+    if (!video || !video.srcObject) return;
 
-  const startCamera = async () => {
-    stopCamera();
+    if (video.readyState < 2 && !video.paused) {
+      await new Promise<void>((resolve) => {
+        let done = false;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          video.removeEventListener('playing', finish);
+          video.removeEventListener('canplay', finish);
+          video.removeEventListener('error', finish);
+          resolve();
+        };
+        video.addEventListener('playing', finish, { once: true });
+        video.addEventListener('canplay', finish, { once: true });
+        video.addEventListener('error', finish, { once: true });
+        setTimeout(finish, 220);
+      });
+    }
+  };
+
+  const stopCameraInternal = async () => {
+    const instance = html5QrcodeRef.current;
+    html5QrcodeRef.current = null;
+
+    if (instance) {
+      try {
+        await waitForQrVideoSettled(qrRegionId);
+        if (instance.isScanning) {
+          await instance.stop();
+        }
+        instance.clear();
+      } catch (e) {
+        // Fallback track cleanup if container was already detached
+        const container = document.getElementById(qrRegionId);
+        const video = container?.querySelector('video');
+        if (video?.srcObject instanceof MediaStream) {
+          video.srcObject.getTracks().forEach(t => t.stop());
+          video.srcObject = null;
+        }
+      }
+    }
+
+    if (isMountedRef.current) {
+      setIsScanningCamera(false);
+    }
+  };
+
+  const startCameraInternal = async (sessionId: number, facingMode: 'user' | 'environment') => {
+    await stopCameraInternal();
+
+    if (sessionId !== cameraSessionRef.current || !isMountedRef.current) return;
+    const containerEl = document.getElementById(qrRegionId);
+    if (!containerEl) return;
+
     setCameraError(null);
     setIsScanningCamera(true);
 
@@ -198,7 +277,7 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
       html5QrcodeRef.current = html5QrCode;
 
       await html5QrCode.start(
-        { facingMode: cameraFacingMode },
+        { facingMode },
         {
           fps: 15,
           qrbox: { width: 230, height: 230 }
@@ -210,27 +289,62 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
           // Ignore non-matching video frames
         }
       );
+
+      // If user closed modal or switched tabs while start() was awaiting getUserMedia, clean up immediately
+      if (sessionId !== cameraSessionRef.current || !isMountedRef.current) {
+        await stopCameraInternal();
+      }
     } catch (err: any) {
-      console.warn('Camera access error:', err);
-      setCameraError('Kamera tidak dapat diakses atau izin ditolak. Anda dapat menggunakan tab Pilih Anggota atau Unggah QR.');
-      setIsScanningCamera(false);
+      const msg = String(err?.message || err || '');
+      const isAbortOrCancelled =
+        sessionId !== cameraSessionRef.current ||
+        !isMountedRef.current ||
+        err?.name === 'AbortError' ||
+        msg.includes('play() request was interrupted');
+
+      await stopCameraInternal();
+
+      if (!isAbortOrCancelled && isMountedRef.current) {
+        console.warn('Camera access error:', err);
+        setCameraError('Kamera tidak dapat diakses atau izin ditolak. Anda dapat menggunakan tab Pilih Anggota atau Unggah QR.');
+      }
     }
   };
 
-  const stopCamera = async () => {
-    if (html5QrcodeRef.current) {
-      try {
-        if (html5QrcodeRef.current.isScanning) {
-          await html5QrcodeRef.current.stop();
-        }
-        html5QrcodeRef.current.clear();
-      } catch (e) {
-        // quiet cleanup
-      }
-      html5QrcodeRef.current = null;
-    }
-    setIsScanningCamera(false);
+  const enqueueCameraOp = (op: () => Promise<void>): Promise<void> => {
+    const next = cameraOpQueueRef.current.then(op, op);
+    cameraOpQueueRef.current = next;
+    return next;
   };
+
+  const stopCamera = () => {
+    cameraSessionRef.current += 1;
+    return enqueueCameraOp(() => stopCameraInternal());
+  };
+
+  const handleClose = async () => {
+    cameraSessionRef.current += 1;
+    await Promise.race([
+      enqueueCameraOp(() => stopCameraInternal()),
+      new Promise<void>((resolve) => setTimeout(resolve, 600))
+    ]);
+    onClose();
+  };
+
+  useEffect(() => {
+    const sessionId = ++cameraSessionRef.current;
+
+    if (isOpen && activeTab === 'camera') {
+      enqueueCameraOp(() => startCameraInternal(sessionId, cameraFacingMode));
+    } else {
+      enqueueCameraOp(() => stopCameraInternal());
+    }
+
+    return () => {
+      cameraSessionRef.current += 1;
+      enqueueCameraOp(() => stopCameraInternal());
+    };
+  }, [isOpen, activeTab, cameraFacingMode]);
 
   // Direct, instant auto-confirmation upon QR decode with duplicate prevention
   const handleAutoConfirmQr = (qrText: string) => {
@@ -352,8 +466,9 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
             </div>
           </div>
           <button
-            onClick={() => { stopCamera(); onClose(); }}
-            className="p-2 hover:bg-white/20 rounded-full transition text-white"
+            type="button"
+            onClick={handleClose}
+            className="p-2 hover:bg-white/20 rounded-full transition text-white cursor-pointer"
             title="Tutup"
           >
             <X className="w-5 h-5" />
@@ -532,9 +647,8 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
             </div>
           )}
 
-          {/* TAB: CAMERA SCANNER */}
-          {activeTab === 'camera' && (
-            <div className="flex flex-col items-center justify-center space-y-2.5">
+          {/* TAB: CAMERA SCANNER (kept mounted while modal open to avoid removing active video element) */}
+          <div className={activeTab === 'camera' ? 'flex flex-col items-center justify-center space-y-2.5' : 'hidden'}>
               <div className="flex items-center justify-between w-full max-w-[280px] px-1">
                 <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1 ${
                   scanStatus === 'already_confirmed'
@@ -587,7 +701,6 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
                   : 'Arahkan barcode/QR ID Card anggota ke kamera. Presensi terkonfirmasi 1 kali!'}
               </p>
             </div>
-          )}
 
           {/* TAB: UPLOAD QR */}
           {activeTab === 'upload' && (
@@ -613,69 +726,125 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
           )}
 
           {/* TAB: MANUAL LIST (1-CLICK AUTO CONFIRM) */}
-          {activeTab === 'manual' && (
-            <div className="space-y-2">
-              <p className="text-xs text-slate-600 font-bold">
-                Klik nama anggota di bawah untuk langsung mengonfirmasi absensi kolom ke-{selectedColumn}:
-              </p>
-              <div className="max-h-56 overflow-y-auto space-y-1.5 pr-1">
-                {schoolAnggota.length === 0 ? (
-                  <p className="text-xs text-slate-400 italic p-3 text-center">Belum ada anggota terdaftar untuk sekolah ini.</p>
-                ) : (
-                  schoolAnggota.map((student) => {
-                    const activeYear = StorageService.getActiveTahunAjaran();
-                    const allAbsen = StorageService.getAbsenSiswa();
-                    const isAlreadyScanned = scannedHistory.some(
-                      h => h.student.id === student.id && h.column === selectedColumn && h.month === selectedMonth && h.year === activeYear
-                    ) || allAbsen.some(
-                      a => a.anggotaId === student.id &&
-                           a.kolomIndex === selectedColumn &&
-                           a.bulan?.toLowerCase() === selectedMonth.toLowerCase() &&
-                           (!a.tahunAjaran || a.tahunAjaran === activeYear) &&
-                           a.status === 'Hadir'
-                    );
-                    return (
+          {activeTab === 'manual' && (() => {
+            const trimmedQuery = manualSearchTerm.trim().toLowerCase();
+            const filteredManualAnggota = trimmedQuery
+              ? schoolAnggota.filter(student =>
+                  student.nama.toLowerCase().includes(trimmedQuery) ||
+                  (student.kelas || '').toLowerCase().includes(trimmedQuery) ||
+                  (student.divisiNama || '').toLowerCase().includes(trimmedQuery)
+                )
+              : schoolAnggota;
+            const activeYear = StorageService.getActiveTahunAjaran();
+            const allAbsen = StorageService.getAbsenSiswa();
+
+            return (
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs text-slate-600 font-bold">
+                    Klik nama anggota untuk konfirmasi kolom ke-{selectedColumn}:
+                  </p>
+                  {schoolAnggota.length > 0 && (
+                    <span className="text-[10px] font-semibold text-slate-500 shrink-0 tabular-nums">
+                      {filteredManualAnggota.length}/{schoolAnggota.length} anggota
+                    </span>
+                  )}
+                </div>
+
+                {schoolAnggota.length > 0 && (
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={manualSearchTerm}
+                      onChange={(e) => setManualSearchTerm(e.target.value)}
+                      placeholder="Cari nama siswa, kelas, atau divisi..."
+                      className="w-full pl-8 pr-8 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 focus:outline-none transition"
+                    />
+                    {manualSearchTerm && (
                       <button
-                        key={student.id}
-                        onClick={() => handleAutoConfirmQr(student.qrCodeData)}
-                        className={`w-full text-left p-2.5 rounded-xl transition flex items-center justify-between border ${
-                          isAlreadyScanned
-                            ? 'bg-rose-50/70 border-rose-300 hover:bg-rose-100'
-                            : 'bg-slate-50 hover:bg-blue-50 border-slate-200 hover:border-blue-300'
-                        }`}
+                        type="button"
+                        onClick={() => setManualSearchTerm('')}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 text-slate-400 hover:text-slate-700 rounded-full hover:bg-slate-200 transition cursor-pointer"
+                        title="Hapus pencarian"
+                        aria-label="Hapus pencarian"
                       >
-                        <div className="flex items-center gap-2.5">
-                          <div className={`w-8 h-8 rounded-full font-black flex items-center justify-center text-xs ${
-                            isAlreadyScanned ? 'bg-rose-600 text-white' : 'bg-blue-100 text-blue-700'
-                          }`}>
-                            {student.nama.substring(0, 2).toUpperCase()}
-                          </div>
-                          <div>
-                            <p className="text-xs font-bold text-slate-900">{student.nama}</p>
-                            <p className="text-[10px] text-slate-500 font-medium">{student.kelas} • {student.divisiNama}</p>
-                          </div>
-                        </div>
-                        <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full flex items-center gap-1 ${
-                          isAlreadyScanned
-                            ? 'bg-rose-600 text-white shadow-xs'
-                            : 'bg-blue-600 text-white'
-                        }`}>
-                          {isAlreadyScanned ? (
-                            <>
-                              <XCircle className="w-3.5 h-3.5 text-white" />
-                              <span>Sudah Hadir (1x)</span>
-                            </>
-                          ) : (
-                            <span>+ Absen Kol {selectedColumn}</span>
-                          )}
-                        </span>
+                        <X className="w-3.5 h-3.5" />
                       </button>
-                    );
-                  })
+                    )}
+                  </div>
                 )}
+
+                <div className="max-h-56 overflow-y-auto space-y-1.5 pr-1">
+                  {schoolAnggota.length === 0 ? (
+                    <p className="text-xs text-slate-400 italic p-3 text-center">Belum ada anggota terdaftar untuk sekolah ini.</p>
+                  ) : filteredManualAnggota.length === 0 ? (
+                    <div className="text-center py-6 px-3 bg-slate-50 rounded-xl border border-dashed border-slate-200">
+                      <p className="text-xs font-semibold text-slate-600">
+                        Tidak ada anggota yang cocok dengan &ldquo;{manualSearchTerm}&rdquo;.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setManualSearchTerm('')}
+                        className="mt-2 text-[11px] font-bold text-blue-600 hover:text-blue-800 cursor-pointer"
+                      >
+                        Tampilkan Semua Anggota
+                      </button>
+                    </div>
+                  ) : (
+                    filteredManualAnggota.map((student) => {
+                      const isAlreadyScanned = scannedHistory.some(
+                        h => h.student.id === student.id && h.column === selectedColumn && h.month === selectedMonth && h.year === activeYear
+                      ) || allAbsen.some(
+                        a => a.anggotaId === student.id &&
+                             a.kolomIndex === selectedColumn &&
+                             a.bulan?.toLowerCase() === selectedMonth.toLowerCase() &&
+                             (!a.tahunAjaran || a.tahunAjaran === activeYear) &&
+                             a.status === 'Hadir'
+                      );
+                      return (
+                        <button
+                          key={student.id}
+                          onClick={() => handleAutoConfirmQr(student.qrCodeData)}
+                          className={`w-full text-left p-2.5 rounded-xl transition flex items-center justify-between border cursor-pointer ${
+                            isAlreadyScanned
+                              ? 'bg-rose-50/70 border-rose-300 hover:bg-rose-100'
+                              : 'bg-slate-50 hover:bg-blue-50 border-slate-200 hover:border-blue-300'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div className={`w-8 h-8 rounded-full font-black flex items-center justify-center text-xs shrink-0 ${
+                              isAlreadyScanned ? 'bg-rose-600 text-white' : 'bg-blue-100 text-blue-700'
+                            }`}>
+                              {student.nama.substring(0, 2).toUpperCase()}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-xs font-bold text-slate-900 truncate">{student.nama}</p>
+                              <p className="text-[10px] text-slate-500 font-medium truncate">{student.kelas} • {student.divisiNama}</p>
+                            </div>
+                          </div>
+                          <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full flex items-center gap-1 shrink-0 ${
+                            isAlreadyScanned
+                              ? 'bg-rose-600 text-white shadow-xs'
+                              : 'bg-blue-600 text-white'
+                          }`}>
+                            {isAlreadyScanned ? (
+                              <>
+                                <XCircle className="w-3.5 h-3.5 text-white" />
+                                <span>Sudah Hadir (1x)</span>
+                              </>
+                            ) : (
+                              <span>+ Absen Kol {selectedColumn}</span>
+                            )}
+                          </span>
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {/* Session Attendance Scan History */}
           {scannedHistory.length > 0 && (
@@ -713,8 +882,9 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
         {/* Footer */}
         <div className="p-3 bg-slate-100 border-t border-slate-200 flex justify-end shrink-0">
           <button
-            onClick={() => { stopCamera(); onClose(); }}
-            className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-xl shadow transition"
+            type="button"
+            onClick={handleClose}
+            className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-xl shadow transition cursor-pointer"
           >
             Selesai
           </button>

@@ -215,40 +215,38 @@ export const AuditPresensi: React.FC<AuditPresensiProps> = ({
   return (
     <div className="space-y-6 animate-fade-in">
       {/* Top Header Card */}
-      <div className="bg-gradient-to-r from-slate-900 via-rose-950 to-slate-900 text-white p-5 sm:p-6 rounded-3xl shadow-xl border border-rose-900/40 relative overflow-hidden">
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black bg-rose-500/20 text-rose-300 border border-rose-500/30 mb-2">
-              <TrendingDown className="w-3.5 h-3.5 text-rose-400" />
-              <span>AUDIT EVALUASI PRESENSI KHUSUS ADMIN</span>
-            </div>
-            <h2 className="text-xl sm:text-2xl font-black tracking-tight text-white flex items-center gap-2">
-              Audit Anggota Kehadiran Paling Rendah
-            </h2>
-            <p className="text-xs sm:text-sm text-slate-300 max-w-2xl mt-1 leading-relaxed">
-              Memantau daftar anggota ekstrakurikuler marching band dengan tingkat presensi paling rendah di setiap sekolah guna memudahkan evaluasi, tindak lanjut pembinaan, dan koordinasi dengan pelatih.
-            </p>
-          </div>
+      <div className="bg-slate-50 border border-slate-200 p-4 sm:p-5 rounded-2xl flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <p className="text-xs font-semibold text-rose-700 flex items-center gap-1.5">
+            <TrendingDown className="w-3.5 h-3.5" />
+            <span>Audit Evaluasi Presensi</span>
+          </p>
+          <h2 className="text-base sm:text-lg font-bold tracking-tight text-slate-900 mt-0.5">
+            Anggota dengan Kehadiran Rendah
+          </h2>
+          <p className="text-xs text-slate-500 max-w-2xl mt-1 leading-relaxed">
+            Pantau daftar anggota dengan persentase kehadiran rendah untuk koordinasi tindak lanjut bersama pelatih.
+          </p>
+        </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <button
-              onClick={handleExportExcel}
-              className="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs px-4 py-2.5 rounded-xl shadow-md transition cursor-pointer"
-              title="Unduh seluruh daftar hasil audit ke format Microsoft Excel"
-            >
-              <Download className="w-4 h-4" />
-              <span>Unduh Excel (.xlsx)</span>
-            </button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={handleExportExcel}
+            className="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs px-3.5 py-2 rounded-xl transition cursor-pointer"
+          >
+            <Download className="w-4 h-4" />
+            <span>Unduh Excel</span>
+          </button>
 
-            <button
-              onClick={() => window.print()}
-              className="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs px-3.5 py-2.5 rounded-xl border border-slate-700 shadow-md transition cursor-pointer"
-              title="Cetak tabel evaluasi audit presensi"
-            >
-              <Printer className="w-4 h-4 text-slate-300" />
-              <span>Cetak Hasil</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs px-3.5 py-2 rounded-xl transition cursor-pointer"
+          >
+            <Printer className="w-4 h-4" />
+            <span>Cetak</span>
+          </button>
         </div>
       </div>
 
@@ -324,7 +322,7 @@ export const AuditPresensi: React.FC<AuditPresensiProps> = ({
               onChange={(e) => setFilterSekolahId(e.target.value)}
               className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 focus:ring-2 focus:ring-rose-500"
             >
-              <option value="all">🏫 Semua Sekolah Binaan</option>
+              <option value="all">Semua Sekolah Binaan</option>
               {sekolahList.map(s => (
                 <option key={s.id} value={s.id}>{s.namaSekolah}</option>
               ))}
@@ -342,10 +340,10 @@ export const AuditPresensi: React.FC<AuditPresensiProps> = ({
               onChange={(e) => setFilterBulan(e.target.value)}
               className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 focus:ring-2 focus:ring-rose-500"
             >
-              <option value="all">📅 Semua Bulan (Akumulatif)</option>
+              <option value="all">Semua Bulan (Akumulatif)</option>
               {bulanOptions.map(b => (
                 <option key={b} value={b}>
-                  {b} {b === getCurrentMonthName() ? '★ (Bulan Berjalan)' : ''}
+                  {b} {b === getCurrentMonthName() ? '(Bulan Berjalan)' : ''}
                 </option>
               ))}
             </select>
@@ -363,9 +361,9 @@ export const AuditPresensi: React.FC<AuditPresensiProps> = ({
               className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 focus:ring-2 focus:ring-rose-500"
             >
               <option value="all">Semua Status</option>
-              <option value="kritis">🔴 Hanya Kritis (&lt; 50%)</option>
-              <option value="perhatian">🟠 Perlu Pembinaan (&lt; 75%)</option>
-              <option value="ada_alfa">⚠️ Ada Catatan Alfa</option>
+              <option value="kritis">Hanya Kritis (&lt; 50%)</option>
+              <option value="perhatian">Perlu Pembinaan (&lt; 75%)</option>
+              <option value="ada_alfa">Ada Catatan Alfa</option>
             </select>
           </div>
 
@@ -380,10 +378,10 @@ export const AuditPresensi: React.FC<AuditPresensiProps> = ({
               onChange={(e) => setSortOrder(e.target.value as any)}
               className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 focus:ring-2 focus:ring-rose-500"
             >
-              <option value="lowest">📉 Kehadiran Paling Rendah (Utama)</option>
-              <option value="highest">📈 Kehadiran Paling Tinggi</option>
-              <option value="alfa">⚠️ Jumlah Alfa Terbanyak</option>
-              <option value="nama">🔤 Nama Anggota (A - Z)</option>
+              <option value="lowest">Kehadiran Paling Rendah</option>
+              <option value="highest">Kehadiran Paling Tinggi</option>
+              <option value="alfa">Jumlah Alfa Terbanyak</option>
+              <option value="nama">Nama Anggota (A - Z)</option>
             </select>
           </div>
         </div>
@@ -538,8 +536,7 @@ export const AuditPresensi: React.FC<AuditPresensiProps> = ({
 
                       <td className="p-3 text-center">
                         {item.statusEvaluasi === 'kritis' && (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black bg-rose-100 text-rose-800 border border-rose-300 shadow-2xs">
-                            <span className="w-1.5 h-1.5 rounded-full bg-rose-600 animate-pulse"></span>
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-200">
                             KRITIS
                           </span>
                         )}

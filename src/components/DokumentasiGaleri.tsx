@@ -310,7 +310,7 @@ export const DokumentasiGaleri: React.FC<DokumentasiGaleriProps> = ({
 
       {/* Gallery Cards Grid */}
       {filteredItems.length === 0 ? (
-        <div className="bg-white rounded-3xl p-10 border border-slate-200 text-center space-y-3">
+        <div className="bg-white rounded-2xl p-10 border border-slate-200 text-center space-y-3">
           <div className="w-16 h-16 bg-amber-50 text-amber-500 rounded-full flex items-center justify-center mx-auto">
             <Camera className="w-8 h-8" />
           </div>
@@ -457,7 +457,7 @@ export const DokumentasiGaleri: React.FC<DokumentasiGaleriProps> = ({
       {/* Lightbox / Full Detail Modal */}
       {selectedItemForLightbox && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-fade-in">
-          <div className="bg-white w-full max-w-3xl rounded-3xl shadow-2xl overflow-hidden border border-slate-200 flex flex-col max-h-[90vh]">
+          <div className="bg-white w-full max-w-3xl rounded-2xl shadow-2xl overflow-hidden border border-slate-200 flex flex-col max-h-[90vh]">
             {/* Modal Header */}
             <div className="bg-slate-900 text-white p-4 flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2">
