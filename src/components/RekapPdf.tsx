@@ -11,6 +11,7 @@ import { formatNamaKapital, formatKelasAngka } from '../utils/nameFormatter';
 import { SignaturePad } from './SignaturePad';
 import { BULAN_OPTIONS, MONTH_SHORT_MAP, getCurrentMonthName, parseLocalDate, getDateSortTimestamp } from '../utils/dateUtils';
 import { showToast } from '../utils/uiDialogs';
+import { exportReportToWord } from '../utils/wordReportExporter';
 
 interface RekapPdfProps {
   sekolahList: Sekolah[];
@@ -45,6 +46,7 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
   const [selectedMeetingIndex, setSelectedMeetingIndex] = useState<number | 'ALL'>('ALL');
   const [namaEkskul, setNamaEkskul] = useState('MARCHING BAND');
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
+  const [isGeneratingWord, setIsGeneratingWord] = useState(false);
   const [sortAnggotaBy, setSortAnggotaBy] = useState<'nama_asc' | 'nama_desc' | 'kelas_asc' | 'kelas_desc' | 'divisi'>('nama_asc');
   const [orientasiKertas, setOrientasiKertas] = useState<'portrait' | 'landscape'>('portrait');
   // User requirement: "Masukan absen sesuai dengan nama anggota yang hadir kedalam laporan, jika tidak hadir tidak perlu dimasukan"
@@ -849,711 +851,47 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
     }
   };
 
-  const exportWord = () => {
-    const cleanSchoolName = namaSekolahFormatted.replace(/[^a-zA-Z0-9]/g, '_');
-    const fileName = `Laporan-Ekstrakurikuler-${cleanSchoolName}-${filterBulan}-${filterTahunAjaran.replace('/', '-')}.doc`;
-
-    const htmlHeader = `
-<html xmlns:o='urn:schemas-microsoft-microsoft-com:office:office'
-      xmlns:w='urn:schemas-microsoft-microsoft-com:office:word'
-      xmlns='http://www.w3.org/TR/REC-html40'>
-<head>
-  <meta charset='utf-8'>
-  <title>Laporan Ekstrakurikuler - ${namaSekolahFormatted}</title>
-  <!--[if gte mso 9]>
-  <xml>
-    <w:WordDocument>
-      <w:View>Print</w:View>
-      <w:Zoom>100</w:Zoom>
-      <w:DoNotOptimizeForBrowser/>
-    </w:WordDocument>
-  </xml>
-  <![endif]-->
-  <style>
-    @page {
-      size: 210mm 297mm;
-      margin: 15mm 15mm 15mm 15mm;
+  const exportWord = async () => {
+    if (isGeneratingWord) return;
+    setIsGeneratingWord(true);
+    try {
+      await exportReportToWord({
+        resolvedTemplate,
+        orientasiKertas,
+        namaSekolahFormatted,
+        filterBulan,
+        filterTahunAjaran,
+        namaEkskul,
+        pelatihName,
+        pelatihNip,
+        isCoachCollaboration,
+        leadCoachName,
+        leadCoachNip,
+        partnerCoachName,
+        partnerCoachNip,
+        coachSignatureUrl,
+        coach2SignatureUrl,
+        includeAsistenPelatih,
+        asistenName,
+        asistenNip,
+        asistenSignatureUrl,
+        kepalaSekolahInfo,
+        padded5AgendaRows,
+        padded7AgendaRows,
+        sukaharjaMeetings,
+        anggotaPages,
+        sukaharjaAnggotaPages,
+        schoolEvents,
+        activeEventPhotos,
+        documentationItems,
+        getStudentAttendanceStatus,
+      });
+    } catch (err) {
+      console.error('Export Word (.docx) failed:', err);
+      showToast('Gagal mengekspor dokumen Word (.docx). Silakan coba lagi.', 'error');
+    } finally {
+      setIsGeneratingWord(false);
     }
-    body {
-      font-family: 'Times New Roman', Times, serif;
-      font-size: 10pt;
-      color: #000000;
-      line-height: 1.3;
-    }
-    .header-box {
-      text-align: center;
-      margin-bottom: 16px;
-    }
-    .header-title {
-      font-size: 12pt;
-      font-weight: bold;
-      margin: 0;
-      text-transform: uppercase;
-    }
-    .header-subtitle {
-      font-size: 11pt;
-      font-weight: bold;
-      margin: 2px 0;
-      text-transform: uppercase;
-    }
-    table.data-table {
-      width: 100%;
-      border-collapse: collapse;
-      margin-bottom: 15px;
-      font-size: 9pt;
-    }
-    table.data-table th, table.data-table td {
-      border: 1px solid #000000;
-      padding: 5px 4px;
-      text-align: center;
-      vertical-align: middle;
-    }
-    table.data-table th {
-      background-color: #f1f5f9;
-      font-weight: bold;
-      text-transform: uppercase;
-    }
-    .text-left { text-align: left !important; }
-    .page-break {
-      page-break-before: always;
-      mso-break-type: page;
-    }
-    .materi-box {
-      border: 1px solid #000000;
-      min-height: 80px;
-      padding: 8px;
-      margin-bottom: 12px;
-    }
-  </style>
-</head>
-<body>
-`;
-
-    let bodyContent = '';
-
-    if (resolvedTemplate === 'SMPN2_CIGOMBONG') {
-      const agendaRows = padded5AgendaRows.map((row, idx) => {
-        const rowSig1 = row?.parafPelatihUrl || (row ? coachSignatureUrl : '');
-        const rowSig2 = row?.parafPelatih2Url || (isCoachCollaboration && row ? coach2SignatureUrl : '');
-        let parafHtml = '';
-        if (rowSig1 && rowSig2) {
-          parafHtml = `
-            <table style="border: none; width: 100%; margin: 0 auto; text-align: center;">
-              <tr>
-                <td style="border: none; padding: 0 4px; text-align: center; vertical-align: middle;">
-                  <img src="${rowSig1}" height="28" style="max-height: 28px; object-fit: contain;" />
-                  <div style="font-size: 7pt; color: #444; font-weight: bold;">${row?.pelatihNama || leadCoachName}</div>
-                </td>
-                <td style="border: none; width: 6px; color: #999; font-size: 8pt; vertical-align: middle;">|</td>
-                <td style="border: none; padding: 0 4px; text-align: center; vertical-align: middle;">
-                  <img src="${rowSig2}" height="28" style="max-height: 28px; object-fit: contain;" />
-                  <div style="font-size: 7pt; color: #444; font-weight: bold;">${row?.pelatih2Nama || partnerCoachName}</div>
-                </td>
-              </tr>
-            </table>
-          `;
-        } else if (rowSig1) {
-          parafHtml = `<img src="${rowSig1}" height="32" style="max-height: 32px; object-fit: contain;" />`;
-        } else if (rowSig2) {
-          parafHtml = `<img src="${rowSig2}" height="32" style="max-height: 32px; object-fit: contain;" />`;
-        }
-
-        return `
-          <tr style="height: 50px;">
-            <td><b>${idx + 1}</b></td>
-            <td>${row?.hariTanggalFormat || row?.tanggal || ''}</td>
-            <td style="text-align: center;">${row?.materiPokok || ''}</td>
-            <td>${parafHtml}</td>
-          </tr>
-        `;
-      }).join('');
-
-      // Include all registered school members in the Word export table, or at least padded to 30 rows if empty/small
-      const allMembersToExport = schoolAnggota.length > 0 ? schoolAnggota : paddedPage1to30Rows;
-      const studentsRows = allMembersToExport.map((student, idx) => {
-        const sigCols = [1, 2, 3, 4, 5].map(col => {
-          if (!student) return '';
-          const status = getStudentAttendanceStatus(student, col);
-          if (status.isPresent) {
-            const sigUrl = status.customSig || getStudentSignatureDataUrl(student.nama, col);
-            return `<img src="${sigUrl}" height="24" style="max-height: 24px; object-fit: contain;" />`;
-          }
-          return status.label || '';
-        });
-        const capitalizedName = formatNamaKapital(student?.nama);
-        return `
-          <tr style="height: 28px;">
-            <td>${student ? idx + 1 : ''}</td>
-            <td style="text-align: center;">${capitalizedName || ''}</td>
-            <td>${student?.kelas ? formatKelasAngka(student.kelas) : ''}</td>
-            <td>${sigCols[0]}</td>
-            <td>${sigCols[1]}</td>
-            <td>${sigCols[2]}</td>
-            <td>${sigCols[3]}</td>
-            <td>${sigCols[4]}</td>
-          </tr>
-        `;
-      }).join('');
-
-      const cigombongSignatureHtml = isCoachCollaboration ? `
-        <div style="margin-top: 35px; text-align: right;">
-          <div style="margin-bottom: 8px; font-size: 9pt;">Cigombong, ................................</div>
-          <div style="display: inline-block; text-align: center;">
-            <div style="font-weight: bold; margin-bottom: 8px;">TIM PELATIH EKSTRAKURIKULER</div>
-            <table style="border: none; text-align: center; font-size: 9.5pt; width: auto; margin-left: auto;">
-              <tr>
-                <td style="width: 160px; vertical-align: top; border: none; padding-right: 25px;">
-                  <div><b>Pelatih</b></div>
-                  <div style="height: 55px; display: flex; align-items: center; justify-content: center;">
-                    ${coachSignatureUrl ? `<img src="${coachSignatureUrl}" height="45" style="max-height: 45px; object-fit: contain;" />` : ''}
-                  </div>
-                  <div><b>(${leadCoachName})</b></div>
-                  ${leadCoachNip ? `<div style="font-size: 8.5pt;">NIP/NUPTK. ${leadCoachNip}</div>` : ''}
-                </td>
-                <td style="width: 160px; vertical-align: top; border: none; padding-left: 25px;">
-                  <div><b>Pelatih</b></div>
-                  <div style="height: 55px; display: flex; align-items: center; justify-content: center;">
-                    ${coach2SignatureUrl ? `<img src="${coach2SignatureUrl}" height="45" style="max-height: 45px; object-fit: contain;" />` : ''}
-                  </div>
-                  <div><b>(${partnerCoachName})</b></div>
-                  ${partnerCoachNip ? `<div style="font-size: 8.5pt;">NIP/NUPTK. ${partnerCoachNip}</div>` : ''}
-                </td>
-              </tr>
-            </table>
-          </div>
-        </div>
-      ` : includeAsistenPelatih ? `
-        <div style="margin-top: 35px; text-align: right;">
-          <div style="margin-bottom: 8px; font-size: 9pt;">Cigombong, ................................</div>
-          <div style="display: inline-block; text-align: center;">
-            <div style="font-weight: bold; margin-bottom: 8px;">TIM PELATIH EKSTRAKURIKULER</div>
-            <table style="border: none; text-align: center; font-size: 9.5pt; width: auto; margin-left: auto;">
-              <tr>
-                <td style="width: 160px; vertical-align: top; border: none; padding-right: 25px;">
-                  <div><b>Pelatih</b></div>
-                  <div style="height: 55px; display: flex; align-items: center; justify-content: center;">
-                    ${coachSignatureUrl ? `<img src="${coachSignatureUrl}" height="45" style="max-height: 45px; object-fit: contain;" />` : ''}
-                  </div>
-                  <div><b>(${pelatihName})</b></div>
-                  ${pelatihNip ? `<div style="font-size: 8.5pt;">NIP/NUPTK. ${pelatihNip}</div>` : ''}
-                </td>
-                <td style="width: 160px; vertical-align: top; border: none; padding-left: 25px;">
-                  <div><b>Asisten Pelatih</b></div>
-                  <div style="height: 55px; display: flex; align-items: center; justify-content: center;">
-                    ${asistenSignatureUrl ? `<img src="${asistenSignatureUrl}" height="45" style="max-height: 45px; object-fit: contain;" />` : ''}
-                  </div>
-                  <div><b>(${asistenName})</b></div>
-                  ${asistenNip ? `<div style="font-size: 8.5pt;">NIP/NUPTK. ${asistenNip}</div>` : ''}
-                </td>
-              </tr>
-            </table>
-          </div>
-        </div>
-      ` : `
-        <div style="text-align: right; margin-top: 40px; font-size: 9.5pt;">
-          <div>Cigombong, ................................</div>
-          <div>Pelatih Ekstrakurikuler</div>
-          <div style="height: 50px; display: flex; align-items: center; justify-content: flex-end;">
-            ${coachSignatureUrl ? `<img src="${coachSignatureUrl}" height="45" style="max-height: 45px; object-fit: contain;" />` : ''}
-          </div>
-          <div><b>${pelatihName}</b></div>
-          ${pelatihNip ? `<div>NIP/NUPTK. ${pelatihNip}</div>` : ''}
-        </div>
-      `;
-
-      bodyContent = `
-        <div class="header-box">
-          <div class="header-title">LAPORAN KEGIATAN EKSTRAKURIKULER</div>
-          <div class="header-subtitle">SMP NEGERI 2 CIGOMBONG KABUPATEN BOGOR</div>
-          <div class="header-subtitle">TAHUN PELAJARAN ${filterTahunAjaran}</div>
-        </div>
-        <div style="font-weight: bold; margin-bottom: 10px;">NAMA EKSTRAKURIKULER : ${namaEkskul}</div>
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th style="width: 15%;">Minggu Ke-</th>
-              <th style="width: 25%;">Tanggal</th>
-              <th>Materi Kegiatan</th>
-              <th style="width: 20%;">Tanda Tangan</th>
-            </tr>
-          </thead>
-          <tbody>${agendaRows}</tbody>
-        </table>
-        ${cigombongSignatureHtml}
-
-        <div class="page-break"></div>
-
-        <div class="header-box">
-          <div class="header-title">DAFTAR HADIR PESERTA EKSTRAKURIKULER</div>
-          <div class="header-subtitle">SMP NEGERI 2 CIGOMBONG KABUPATEN BOGOR</div>
-          <div class="header-subtitle">TAHUN PELAJARAN ${filterTahunAjaran}</div>
-        </div>
-        <div style="display: flex; justify-content: space-between; margin-bottom: 10px; font-weight: bold;">
-          <span>Bulan : ${filterBulan}</span>
-          <span style="text-align: right;">Nama Ekstrakurikuler : ${namaEkskul}</span>
-        </div>
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th rowspan="2" style="width: 5%;">No.</th>
-              <th rowspan="2" style="width: 40%;">Nama Anggota</th>
-              <th rowspan="2" style="width: 15%;">Kelas</th>
-              <th colspan="5">Tanggal/Tanda Tangan</th>
-            </tr>
-            <tr>
-              <th style="width: 8%;">1</th>
-              <th style="width: 8%;">2</th>
-              <th style="width: 8%;">3</th>
-              <th style="width: 8%;">4</th>
-              <th style="width: 8%;">5</th>
-            </tr>
-          </thead>
-          <tbody>${studentsRows}</tbody>
-        </table>
-        ${cigombongSignatureHtml}
-      `;
-    } else if (resolvedTemplate === 'SDN_SUKAHARJA_01' || resolvedTemplate === 'SDN_SUKAHARJA_03') {
-      const schoolTitle = resolvedTemplate === 'SDN_SUKAHARJA_01' ? 'SDN SUKAHARJA 01' : 'SDN SUKAHARJA 03';
-      const meeting = selectedMeetingIndex === 'ALL'
-        ? schoolAbsenPelatih[0]
-        : (schoolAbsenPelatih[selectedMeetingIndex] || schoolAbsenPelatih[0]);
-
-      const leftRows = paddedPage1to30Rows.map((student, idx) => {
-        let ttdHtml = '';
-        if (student) {
-          const status = getStudentAttendanceStatus(student, 1);
-          if (status.isPresent) {
-            const sigUrl = status.customSig || getStudentSignatureDataUrl(student.nama, 1);
-            ttdHtml = `<img src="${sigUrl}" height="22" style="max-height: 22px; object-fit: contain;" />`;
-          } else {
-            ttdHtml = status.label || '';
-          }
-        }
-        return `
-          <tr style="height: 24px;">
-            <td style="text-align: center; font-size: 8.5pt;">${student ? idx + 1 : ''}</td>
-            <td style="text-align: center; font-size: 8.5pt;">${student ? (formatNamaKapital(student.nama) || '') : ''}</td>
-            <td style="text-align: center; font-size: 8.5pt;">${ttdHtml}</td>
-          </tr>
-        `;
-      }).join('') + `
-        <tr style="height: 20px; font-weight: bold;">
-          <td style="text-align: center; font-size: 8.5pt;">NO</td>
-          <td style="text-align: center; font-size: 8.5pt;">NAMA</td>
-          <td style="text-align: center; font-size: 8.5pt;">TTD</td>
-        </tr>
-      `;
-
-      const rightRows = paddedPage31to60Rows.map((student, idx) => {
-        let ttdHtml = '';
-        if (student) {
-          const status = getStudentAttendanceStatus(student, 1);
-          if (status.isPresent) {
-            const sigUrl = status.customSig || getStudentSignatureDataUrl(student.nama, 1);
-            ttdHtml = `<img src="${sigUrl}" height="22" style="max-height: 22px; object-fit: contain;" />`;
-          } else {
-            ttdHtml = status.label || '';
-          }
-        }
-        return `
-          <tr style="height: 24px;">
-            <td style="text-align: center; font-size: 8.5pt;">${student ? idx + 31 : ''}</td>
-            <td style="text-align: center; font-size: 8.5pt;">${student ? (formatNamaKapital(student.nama) || '') : ''}</td>
-            <td style="text-align: center; font-size: 8.5pt;">${ttdHtml}</td>
-          </tr>
-        `;
-      }).join('') + `
-        <tr style="height: 18px;">
-          <td></td>
-          <td></td>
-          <td></td>
-        </tr>
-        <tr style="height: 18px;">
-          <td></td>
-          <td></td>
-          <td></td>
-        </tr>
-      `;
-
-      const sukaharjaSignatureHtml = isCoachCollaboration ? `
-        <table style="width: 100%; margin-top: 18px; text-align: left; font-size: 9pt; border: none;">
-          <tr>
-            <td style="width: 45%; vertical-align: top; border: none;">
-              <div>MENGETAHUI,</div>
-              <div>KEPALA ${schoolTitle}</div>
-              <div style="height: 50px;"></div>
-              <div><u><b>${kepalaSekolahInfo.nama}</b></u></div>
-              <div>NIP. ${kepalaSekolahInfo.nip || '................................................'}</div>
-            </td>
-            <td style="width: 55%; vertical-align: top; border: none; text-align: center;">
-              <div><b>TIM PELATIH / PEMBIMBING</b></div>
-              <table style="width: 100%; border: none; margin-top: 4px;">
-                <tr>
-                  <td style="width: 50%; border: none; text-align: center; vertical-align: top;">
-                    <div style="font-size: 8.5pt; font-weight: bold;">Pelatih</div>
-                    <div style="height: 44px; display: flex; align-items: center; justify-content: center;">
-                      ${coachSignatureUrl ? `<img src="${coachSignatureUrl}" height="40" style="max-height: 40px; object-fit: contain;" />` : ''}
-                    </div>
-                    <div><b>(${leadCoachName})</b></div>
-                    <div style="margin-top: 2px; font-size: 8pt;">NIP/NUPTK. ${leadCoachNip || '....................'}</div>
-                  </td>
-                  <td style="width: 50%; border: none; text-align: center; vertical-align: top;">
-                    <div style="font-size: 8.5pt; font-weight: bold;">Pelatih</div>
-                    <div style="height: 44px; display: flex; align-items: center; justify-content: center;">
-                      ${coach2SignatureUrl ? `<img src="${coach2SignatureUrl}" height="40" style="max-height: 40px; object-fit: contain;" />` : ''}
-                    </div>
-                    <div><b>(${partnerCoachName})</b></div>
-                    <div style="margin-top: 2px; font-size: 8pt;">NIP/NUPTK. ${partnerCoachNip || '....................'}</div>
-                  </td>
-                </tr>
-              </table>
-            </td>
-          </tr>
-        </table>
-      ` : includeAsistenPelatih ? `
-        <table style="width: 100%; margin-top: 18px; text-align: left; font-size: 9pt; border: none;">
-          <tr>
-            <td style="width: 45%; vertical-align: top; border: none;">
-              <div>MENGETAHUI,</div>
-              <div>KEPALA ${schoolTitle}</div>
-              <div style="height: 50px;"></div>
-              <div><u><b>${kepalaSekolahInfo.nama}</b></u></div>
-              <div>NIP. ${kepalaSekolahInfo.nip || '................................................'}</div>
-            </td>
-            <td style="width: 55%; vertical-align: top; border: none; text-align: center;">
-              <div><b>TIM PELATIH / PEMBIMBING</b></div>
-              <table style="width: 100%; border: none; margin-top: 4px;">
-                <tr>
-                  <td style="width: 50%; border: none; text-align: center; vertical-align: top;">
-                    <div style="font-size: 8.5pt; font-weight: bold;">Pelatih</div>
-                    <div style="height: 44px; display: flex; align-items: center; justify-content: center;">
-                      ${coachSignatureUrl ? `<img src="${coachSignatureUrl}" height="40" style="max-height: 40px; object-fit: contain;" />` : ''}
-                    </div>
-                    <div><b>(${pelatihName})</b></div>
-                    <div style="margin-top: 2px; font-size: 8pt;">NIP/NUPTK. ${pelatihNip || '....................'}</div>
-                  </td>
-                  <td style="width: 50%; border: none; text-align: center; vertical-align: top;">
-                    <div style="font-size: 8.5pt; font-weight: bold;">Asisten Pelatih</div>
-                    <div style="height: 44px; display: flex; align-items: center; justify-content: center;">
-                      ${asistenSignatureUrl ? `<img src="${asistenSignatureUrl}" height="40" style="max-height: 40px; object-fit: contain;" />` : ''}
-                    </div>
-                    <div><b>(${asistenName})</b></div>
-                    <div style="margin-top: 2px; font-size: 8pt;">NIP/NUPTK. ${asistenNip || '....................'}</div>
-                  </td>
-                </tr>
-              </table>
-            </td>
-          </tr>
-        </table>
-      ` : `
-        <table style="width: 100%; margin-top: 18px; text-align: left; font-size: 9pt; border: none;">
-          <tr>
-            <td style="width: 55%; vertical-align: top; padding-left: 2px; border: none;">
-              <div>MENGETAHUI,</div>
-              <div>KEPALA ${schoolTitle}</div>
-              <div style="height: 50px;"></div>
-              <div><u><b>${kepalaSekolahInfo.nama}</b></u></div>
-              <div>NIP. ${kepalaSekolahInfo.nip || '................................................'}</div>
-            </td>
-            <td style="width: 45%; vertical-align: top; border: none;">
-              <div>PEMBIMBING</div>
-              <div style="height: 50px; display: flex; align-items: center; justify-content: flex-start;">
-                ${coachSignatureUrl ? `<img src="${coachSignatureUrl}" height="42" style="max-height: 42px; object-fit: contain;" />` : ''}
-              </div>
-              <div><u><b>${pelatihName}</b></u></div>
-              <div style="margin-top: 2px;">NIP/NUPTK. ${pelatihNip || ''}</div>
-            </td>
-          </tr>
-        </table>
-      `;
-
-      bodyContent = `
-        <div class="header-box" style="text-align: center; margin-bottom: 14px;">
-          <div style="font-size: 11pt; font-weight: bold;">DAFTAR HADIR KEGIATAN EKSTRAKURIKULER DRUMBAND</div>
-          <div style="font-size: 11pt; font-weight: bold; margin-top: 2px;">${schoolTitle}</div>
-          <div style="font-size: 11pt; font-weight: bold; margin-top: 2px;">TAHUN PELAJARAN ${filterTahunAjaran}</div>
-        </div>
-        <div style="text-align: right; font-size: 9pt; margin-bottom: 8px; font-weight: normal;">
-          <div>HARI / TANGGAL &nbsp;&nbsp;: ${meeting?.hariTanggalFormat || '......... / ......... / ................'}</div>
-          <div>WAKTU &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;: ${meeting?.jamMulai ? `${meeting.jamMulai} S/D ${meeting.jamSelesai}` : '................ S/D .................'}</div>
-        </div>
-        <div class="materi-box" style="border: 1px solid #000; padding: 6px 8px; margin-bottom: 10px; min-height: 120px;">
-          <div style="font-weight: normal; font-size: 9pt;">MATERI:</div>
-          <div style="font-size: 9pt; margin-top: 4px; text-align: center;">${meeting?.materiPokok || ''}</div>
-        </div>
-        <table style="width: 100%; border-collapse: collapse;">
-          <tr>
-            <td style="width: 49%; vertical-align: top;">
-              <table class="data-table" style="width: 100%; border: 1px solid #000; border-collapse: collapse;">
-                <thead><tr style="height: 20px; font-weight: bold;"><th style="width: 12%; border: 1px solid #000;">NO</th><th style="border: 1px solid #000;">NAMA</th><th style="width: 24%; border: 1px solid #000;">TTD</th></tr></thead>
-                <tbody>${leftRows}</tbody>
-              </table>
-            </td>
-            <td style="width: 2%;"></td>
-            <td style="width: 49%; vertical-align: top;">
-              <table class="data-table" style="width: 100%; border: 1px solid #000; border-collapse: collapse;">
-                <tbody>${rightRows}</tbody>
-              </table>
-            </td>
-          </tr>
-        </table>
-        ${sukaharjaSignatureHtml}
-      `;
-    } else {
-      // Standard Forum Marching Band template export
-      const standardAgendaRows = padded7AgendaRows.map((row) => {
-        const rowSig1 = row?.parafPelatihUrl || (row ? coachSignatureUrl : '');
-        const rowSig2 = row?.parafPelatih2Url || (isCoachCollaboration && row ? coach2SignatureUrl : '');
-        let parafHtml = '';
-        if (rowSig1 && rowSig2) {
-          parafHtml = `
-            <table style="border: none; width: 100%; margin: 0 auto; text-align: center;">
-              <tr>
-                <td style="border: none; padding: 0 3px; text-align: center;">
-                  <img src="${rowSig1}" height="24" style="max-height: 24px; object-fit: contain;" />
-                  <div style="font-size: 7pt; font-weight: bold;">${row?.pelatihNama || leadCoachName}</div>
-                </td>
-                <td style="border: none; padding: 0 3px; text-align: center;">
-                  <img src="${rowSig2}" height="24" style="max-height: 24px; object-fit: contain;" />
-                  <div style="font-size: 7pt; font-weight: bold;">${row?.pelatih2Nama || partnerCoachName}</div>
-                </td>
-              </tr>
-            </table>
-          `;
-        } else if (rowSig1) {
-          parafHtml = `<img src="${rowSig1}" height="28" style="max-height: 28px; object-fit: contain;" />`;
-        }
-
-        return `
-          <tr style="height: 44px;">
-            <td>${row?.hariTanggalFormat || row?.tanggal || ''}</td>
-            <td>${row ? `${row.jamMulai} S/D ${row.jamSelesai}` : 'S/D'}</td>
-            <td style="text-align: center;">${row?.materiPokok || ''}</td>
-            <td>${row ? `${row.pencapaianPercent}%` : ''}</td>
-            <td>${parafHtml}</td>
-            <td></td>
-          </tr>
-        `;
-      }).join('');
-
-      const standardEventRows = schoolEvents.length === 0
-        ? `<tr><td>&nbsp;</td><td>&nbsp;</td></tr><tr><td>&nbsp;</td><td>&nbsp;</td></tr>`
-        : schoolEvents.map(evt => `
-            <tr>
-              <td>${evt.tanggal}</td>
-              <td style="text-align: left;"><b>${evt.namaEvent}</b>${evt.lokasi ? ` — Lokasi: ${evt.lokasi}` : ''}</td>
-            </tr>
-          `).join('');
-
-      const allMembersToExport = schoolAnggota.length > 0 ? schoolAnggota : paddedPage1to30Rows;
-      const standardStudentRows = allMembersToExport.map((student, idx) => {
-        const sigCols = [1, 2, 3, 4, 5].map(col => {
-          if (!student) return '';
-          const status = getStudentAttendanceStatus(student, col);
-          if (status.isPresent) {
-            const sigUrl = status.customSig || getStudentSignatureDataUrl(student.nama, col);
-            return `<img src="${sigUrl}" height="22" style="max-height: 22px; object-fit: contain;" />`;
-          }
-          return status.label || '';
-        });
-
-        return `
-          <tr style="height: 26px;">
-            <td>${student ? idx + 1 : ''}</td>
-            <td style="text-align: center;">${formatNamaKapital(student?.nama) || ''}</td>
-            <td>${student?.kelas ? formatKelasAngka(student.kelas) : ''}</td>
-            <td style="text-align: left;">${student?.divisiNama || ''}</td>
-            <td>${sigCols[0]}</td>
-            <td>${sigCols[1]}</td>
-            <td>${sigCols[2]}</td>
-            <td>${sigCols[3]}</td>
-            <td>${sigCols[4]}</td>
-          </tr>
-        `;
-      }).join('');
-
-      const standardSignatureHtml = isCoachCollaboration ? `
-        <table style="width: 100%; margin-top: 24px; font-size: 9pt; border: none;">
-          <tr>
-            <td style="width: 45%; vertical-align: top; border: none; text-align: left;">
-              <div>Mengetahui,</div>
-              <div>Kepala ${namaSekolahFormatted}</div>
-              <div style="height: 50px;"></div>
-              <div><u><b>${kepalaSekolahInfo.nama || 'Kepala Sekolah'}</b></u></div>
-              <div>NIP. ${kepalaSekolahInfo.nip || '........................................'}</div>
-            </td>
-            <td style="width: 55%; vertical-align: top; border: none; text-align: center;">
-              <div><b>TIM PELATIH EKSTRAKURIKULER</b></div>
-              <table style="width: 100%; border: none; margin-top: 4px;">
-                <tr>
-                  <td style="width: 50%; border: none; text-align: center; vertical-align: top;">
-                    <div><b>Pelatih</b></div>
-                    <div style="height: 45px; display: flex; align-items: center; justify-content: center;">
-                      ${coachSignatureUrl ? `<img src="${coachSignatureUrl}" height="40" style="max-height: 40px; object-fit: contain;" />` : ''}
-                    </div>
-                    <div><b>(${leadCoachName})</b></div>
-                    ${leadCoachNip ? `<div style="font-size: 8pt;">NIP/NUPTK. ${leadCoachNip}</div>` : ''}
-                  </td>
-                  <td style="width: 50%; border: none; text-align: center; vertical-align: top;">
-                    <div><b>Pelatih</b></div>
-                    <div style="height: 45px; display: flex; align-items: center; justify-content: center;">
-                      ${coach2SignatureUrl ? `<img src="${coach2SignatureUrl}" height="40" style="max-height: 40px; object-fit: contain;" />` : ''}
-                    </div>
-                    <div><b>(${partnerCoachName})</b></div>
-                    ${partnerCoachNip ? `<div style="font-size: 8pt;">NIP/NUPTK. ${partnerCoachNip}</div>` : ''}
-                  </td>
-                </tr>
-              </table>
-            </td>
-          </tr>
-        </table>
-      ` : `
-        <table style="width: 100%; margin-top: 24px; font-size: 9pt; border: none;">
-          <tr>
-            <td style="width: 55%; vertical-align: top; border: none; text-align: left;">
-              <div>Mengetahui,</div>
-              <div>Kepala ${namaSekolahFormatted}</div>
-              <div style="height: 50px;"></div>
-              <div><u><b>${kepalaSekolahInfo.nama || 'Kepala Sekolah'}</b></u></div>
-              <div>NIP. ${kepalaSekolahInfo.nip || '........................................'}</div>
-            </td>
-            <td style="width: 45%; vertical-align: top; border: none; text-align: center;">
-              <div>Pelatih Ekstrakurikuler</div>
-              <div style="height: 50px; display: flex; align-items: center; justify-content: center;">
-                ${coachSignatureUrl ? `<img src="${coachSignatureUrl}" height="42" style="max-height: 42px; object-fit: contain;" />` : ''}
-              </div>
-              <div><b>${pelatihName}</b></div>
-              ${pelatihNip ? `<div style="font-size: 8pt;">NIP/NUPTK. ${pelatihNip}</div>` : ''}
-            </td>
-          </tr>
-        </table>
-      `;
-
-      bodyContent = `
-        <div class="header-box">
-          <div class="header-title">AGENDA KEGIATAN PROGRAM LATIHAN REGULER</div>
-          <div class="header-subtitle">EKSTRAKURIKULER ${namaEkskul} (${namaSekolahFormatted})</div>
-          <div class="header-subtitle">TAHUN PELAJARAN ${filterTahunAjaran}</div>
-        </div>
-        <div style="font-weight: bold; margin-bottom: 8px;">BULAN : ${filterBulan.toUpperCase()}</div>
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th style="width: 16%;">HARI, TANGGAL</th>
-              <th style="width: 14%;">WAKTU</th>
-              <th>MATERI POKOK</th>
-              <th style="width: 12%;">PENCAPAIAN %</th>
-              <th style="width: 22%;">PARAF / TTD PELATIH</th>
-              <th style="width: 14%;">MENGETAHUI KEPALA SEKOLAH</th>
-            </tr>
-          </thead>
-          <tbody>${standardAgendaRows}</tbody>
-        </table>
-
-        <div style="font-weight: bold; margin-top: 16px; margin-bottom: 6px; font-size: 9.5pt;">AGENDA EVENT &amp; KEGIATAN UNGGULAN SEKOLAH:</div>
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th style="width: 24%;">HARI TANGGAL</th>
-              <th>NAMA EVENT / KEGIATAN &amp; LOKASI</th>
-            </tr>
-          </thead>
-          <tbody>${standardEventRows}</tbody>
-        </table>
-        ${standardSignatureHtml}
-
-        <div class="page-break"></div>
-
-        <div class="header-box">
-          <div class="header-title">DAFTAR HADIR ANGGOTA EKSTRAKURIKULER ${namaEkskul}</div>
-          <div class="header-subtitle">${namaSekolahFormatted} — TAHUN PELAJARAN ${filterTahunAjaran}</div>
-        </div>
-        <div style="font-weight: bold; margin-bottom: 8px;">BULAN : ${filterBulan.toUpperCase()}</div>
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th style="width: 5%;">NO</th>
-              <th style="width: 32%;">NAMA ANGGOTA</th>
-              <th style="width: 10%;">KELAS</th>
-              <th style="width: 18%;">DIVISI</th>
-              <th style="width: 7%;">1</th>
-              <th style="width: 7%;">2</th>
-              <th style="width: 7%;">3</th>
-              <th style="width: 7%;">4</th>
-              <th style="width: 7%;">5</th>
-            </tr>
-          </thead>
-          <tbody>${standardStudentRows}</tbody>
-        </table>
-        ${standardSignatureHtml}
-      `;
-    }
-
-    const eventPhotosWordHtml = activeEventPhotos.length > 0 ? `
-      <div style="margin-top: 20px; margin-bottom: 10px; font-weight: bold; font-size: 11pt; border-bottom: 2px solid #000; padding-bottom: 4px;">
-        A. DOKUMENTASI FOTO LAPORAN EVENT & KEGIATAN UNGGULAN
-      </div>
-      <table style="width: 100%; border-collapse: collapse; margin-bottom: 15px;">
-        ${activeEventPhotos.map((evt, idx) => `
-          <tr>
-            <td style="width: 100%; padding: 10px; vertical-align: top; border: 1px solid #000; background-color: #fafafa; margin-bottom: 10px;">
-              <div style="text-align: center; margin-bottom: 8px;">
-                <img src="${evt.fotoUrl}" width="380" style="max-height: 240px; object-fit: contain; border: 1px solid #ccc;" />
-              </div>
-              <div style="font-weight: bold; font-size: 10.5pt; color: #1e293b;">${idx + 1}. ${evt.namaEvent}</div>
-              <div style="font-size: 9pt; color: #475569; margin-top: 2px;">
-                <b>Tanggal:</b> ${evt.tanggal} ${evt.lokasi ? ` | <b>Lokasi:</b> ${evt.lokasi}` : ''}
-              </div>
-              ${evt.prestasi ? `<div style="font-size: 9.5pt; font-weight: bold; color: #b45309; margin-top: 4px; background: #fef3c7; padding: 4px 8px; border: 1px solid #fde68a;">🏆 Prestasi: ${evt.prestasi}</div>` : ''}
-              ${evt.keterangan ? `<div style="font-size: 9pt; font-style: italic; color: #334155; margin-top: 4px;"><b>Keterangan:</b> ${evt.keterangan}</div>` : ''}
-            </td>
-          </tr>
-        `).join('')}
-      </table>
-    ` : '';
-
-    const trainingPhotosWordHtml = documentationItems.length > 0 ? `
-      <div style="margin-top: 20px; margin-bottom: 10px; font-weight: bold; font-size: 11pt; border-bottom: 2px solid #000; padding-bottom: 4px;">
-        B. DOKUMENTASI FOTO KEGIATAN LATIHAN REGULER
-      </div>
-      <table style="width: 100%; border-collapse: collapse; margin-bottom: 15px;">
-        ${documentationItems.map((item, idx) => `
-          <tr>
-            <td style="width: 100%; padding: 10px; vertical-align: top; border: 1px solid #000; background-color: #fafafa; margin-bottom: 10px;">
-              <div style="text-align: center; margin-bottom: 8px;">
-                <img src="${item.fotoDokumentasiUrl}" width="380" style="max-height: 240px; object-fit: contain; border: 1px solid #ccc;" />
-              </div>
-              <div style="font-weight: bold; font-size: 10pt; color: #1e293b;">${idx + 1}. Pertemuan ${item.hariTanggalFormat || item.tanggal} (${item.jamMulai} - ${item.jamSelesai})</div>
-              <div style="font-size: 9pt; margin-top: 2px;"><b>Materi Pokok:</b> ${item.materiPokok}</div>
-              <div style="font-size: 9pt; margin-top: 2px;"><b>Tingkat Pencapaian:</b> ${item.pencapaianPercent}%</div>
-              ${item.catatan ? `<div style="font-size: 8.5pt; font-style: italic; color: #475569; margin-top: 2px;"><b>Catatan:</b> "${item.catatan}"</div>` : ''}
-            </td>
-          </tr>
-        `).join('')}
-      </table>
-    ` : '';
-
-    const lampiranWordContent = (activeEventPhotos.length > 0 || documentationItems.length > 0) ? `
-      <div class="page-break"></div>
-      <div class="header-box">
-        <div class="header-title">LAMPIRAN FOTO DOKUMENTASI KEGIATAN & EVENT</div>
-        <div class="header-subtitle">${namaSekolahFormatted}</div>
-        <div class="header-subtitle">BULAN ${filterBulan.toUpperCase()} — TAHUN PELAJARAN ${filterTahunAjaran}</div>
-      </div>
-      ${eventPhotosWordHtml}
-      ${trainingPhotosWordHtml}
-    ` : '';
-
-    const fullHtml = htmlHeader + bodyContent + lampiranWordContent + '</body></html>';
-    const blob = new Blob(['\ufeff', fullHtml], { type: 'application/msword' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = fileName;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    setTimeout(() => URL.revokeObjectURL(url), 3000);
   };
 
   // Render meetings to display for Sukaharja templates
@@ -1617,16 +955,17 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
 
           <button
             onClick={exportWord}
-            className="flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs px-3.5 py-2 rounded-xl shadow-md transition cursor-pointer"
-            title="Ekspor ke dokumen Microsoft Word (.doc)"
+            disabled={isGeneratingPdf || isGeneratingImage || isGeneratingWord}
+            className="flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs px-3.5 py-2 rounded-xl shadow-md transition disabled:opacity-50 cursor-pointer"
+            title="Ekspor ke dokumen Microsoft Word (.docx) ukuran A4 yang rapi dan dapat diedit"
           >
             <Download className="w-4 h-4 text-blue-200" />
-            <span>Unduh Word (.doc)</span>
+            <span>{isGeneratingWord ? 'Memproses Word...' : 'Unduh Word (.docx)'}</span>
           </button>
 
           <button
             onClick={exportPdf}
-            disabled={isGeneratingPdf || isGeneratingImage}
+            disabled={isGeneratingPdf || isGeneratingImage || isGeneratingWord}
             className="flex items-center gap-1.5 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs px-4 py-2 rounded-xl shadow-md transition disabled:opacity-50 cursor-pointer"
             title="Ekspor laporan ke file PDF"
           >
@@ -1636,7 +975,7 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
 
           <button
             onClick={() => exportImage('jpeg')}
-            disabled={isGeneratingPdf || isGeneratingImage}
+            disabled={isGeneratingPdf || isGeneratingImage || isGeneratingWord}
             className="flex items-center gap-1.5 bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs px-3.5 py-2 rounded-xl shadow-md transition disabled:opacity-50 cursor-pointer"
             title="Ekspor setiap lembar laporan menjadi gambar JPG berkualitas tinggi"
           >
@@ -1646,7 +985,7 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
 
           <button
             onClick={() => exportImage('png')}
-            disabled={isGeneratingPdf || isGeneratingImage}
+            disabled={isGeneratingPdf || isGeneratingImage || isGeneratingWord}
             className="flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs px-3.5 py-2 rounded-xl shadow-md transition disabled:opacity-50 cursor-pointer"
             title="Ekspor setiap lembar laporan menjadi gambar PNG resolusi tinggi"
           >
