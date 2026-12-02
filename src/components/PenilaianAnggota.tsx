@@ -599,8 +599,6 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
         'Nama Lengkap Anggota',
         'Kelas',
         'Divisi / Alat Musik',
-        ...semesterMonths.map(m => `Hadir ${m}`),
-        'Total Hadir',
         'Nilai Angka',
         'Nilai Huruf',
         'Predikat',
@@ -619,7 +617,7 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
       ];
 
       if (gradedStudents.length === 0) {
-        rows.push(['-', 'Belum ada data anggota pada sekolah/semester ini', '-', '-', ...semesterMonths.map(() => '-'), 0, 0, '-', '-', '-']);
+        rows.push(['-', 'Belum ada data anggota pada sekolah/semester ini', '-', '-', 0, '-', '-', '-']);
       } else {
         gradedStudents.forEach((row, idx) => {
           rows.push([
@@ -627,8 +625,6 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
             formatNamaKapital(row.anggota.nama),
             formatKelasAngka(row.anggota.kelas) || '-',
             row.anggota.divisiNama || '-',
-            ...semesterMonths.map(m => row.monthlyAttendance[m] || 0),
-            row.totalHadir,
             row.nilaiAngka,
             row.nilaiHuruf,
             row.predikat,
@@ -656,7 +652,6 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
           'Mengetahui,',
           '',
           '',
-          ...semesterMonths.map(() => ''),
           `Bogor, ${signatureDate}`,
           '',
           '',
@@ -667,7 +662,6 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
           `Kepala Sekolah ${selectedSekolah?.namaSekolah || ''}`,
           '',
           '',
-          ...semesterMonths.map(() => ''),
           'Pelatih',
           '',
           '',
@@ -680,7 +674,6 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
           selectedSekolah?.kepalaSekolah || 'NITA HERNITA, S.Pd.MM',
           '',
           '',
-          ...semesterMonths.map(() => ''),
           leadCoach?.name || 'Pelatih',
           '',
           '',
@@ -691,7 +684,6 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
           `NIP. ${selectedSekolah?.nipKepalaSekolah || '197310221996032002'}`,
           '',
           '',
-          ...semesterMonths.map(() => ''),
           leadCoach?.nip ? `NIP. ${leadCoach.nip}` : 'Pelatih Marching Band',
           '',
           '',
@@ -703,10 +695,9 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
           'Mengetahui,',
           '',
           '',
-          ...semesterMonths.map(() => ''),
+          '',
           '',
           `Bogor, ${signatureDate}`,
-          '',
           ''
         ]);
         rows.push([
@@ -714,10 +705,9 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
           `Kepala Sekolah ${selectedSekolah?.namaSekolah || ''}`,
           '',
           '',
-          ...semesterMonths.map(() => ''),
+          '',
           '',
           'Pelatih Ekstrakurikuler',
-          '',
           ''
         ]);
         rows.push([]);
@@ -727,10 +717,9 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
           selectedSekolah?.kepalaSekolah || 'NITA HERNITA, S.Pd.MM',
           '',
           '',
-          ...semesterMonths.map(() => ''),
+          '',
           '',
           pelatihUser?.name || 'Pelatih Ekstrakurikuler',
-          '',
           ''
         ]);
         rows.push([
@@ -738,10 +727,9 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
           `NIP. ${selectedSekolah?.nipKepalaSekolah || '197310221996032002'}`,
           '',
           '',
-          ...semesterMonths.map(() => ''),
+          '',
           '',
           pelatihUser?.nip ? `NIP. ${pelatihUser.nip}` : 'Pelatih Pembina Marching Band',
-          '',
           ''
         ]);
       }
@@ -752,8 +740,6 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
         { wch: 30 },
         { wch: 10 },
         { wch: 22 },
-        ...semesterMonths.map(() => ({ wch: 12 })),
-        { wch: 14 },
         { wch: 12 },
         { wch: 12 },
         { wch: 16 },
@@ -783,8 +769,6 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
         'Nama Lengkap Anggota',
         'Kelas',
         'Divisi / Alat Musik',
-        ...semesterMonths.map(m => `Hadir ${m}`),
-        'Total Hadir',
         'Nilai Angka',
         'Nilai Huruf',
         'Predikat',
@@ -803,7 +787,7 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
       ];
 
       if (gradedStudents.length === 0) {
-        rows.push(['-', 'Belum ada data anggota pada sekolah/semester ini', '-', '-', ...semesterMonths.map(() => '-'), 0, 0, '-', '-', '-']);
+        rows.push(['-', 'Belum ada data anggota pada sekolah/semester ini', '-', '-', 0, '-', '-', '-']);
       } else {
         gradedStudents.forEach((row, idx) => {
           rows.push([
@@ -811,8 +795,6 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
             formatNamaKapital(row.anggota.nama),
             formatKelasAngka(row.anggota.kelas) || '-',
             row.anggota.divisiNama || '-',
-            ...semesterMonths.map(m => row.monthlyAttendance[m] || 0),
-            row.totalHadir,
             row.nilaiAngka,
             row.nilaiHuruf,
             row.predikat,
@@ -840,7 +822,6 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
           'Mengetahui,',
           '',
           '',
-          ...semesterMonths.map(() => ''),
           `Bogor, ${signatureDate}`,
           '',
           '',
@@ -851,7 +832,6 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
           `Kepala Sekolah ${schoolName}`,
           '',
           '',
-          ...semesterMonths.map(() => ''),
           'Pelatih',
           '',
           '',
@@ -864,7 +844,6 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
           selectedSekolah?.kepalaSekolah || 'Kepala Sekolah',
           '',
           '',
-          ...semesterMonths.map(() => ''),
           leadCoach?.name || 'Pelatih',
           '',
           '',
@@ -875,7 +854,6 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
           `NIP. ${selectedSekolah?.nipKepalaSekolah || '-'}`,
           '',
           '',
-          ...semesterMonths.map(() => ''),
           leadCoach?.nip ? `NIP. ${leadCoach.nip}` : 'Pelatih Marching Band',
           '',
           '',
@@ -887,10 +865,9 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
           'Mengetahui,',
           '',
           '',
-          ...semesterMonths.map(() => ''),
+          '',
           '',
           `Bogor, ${signatureDate}`,
-          '',
           ''
         ]);
         rows.push([
@@ -898,10 +875,9 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
           `Kepala Sekolah ${schoolName}`,
           '',
           '',
-          ...semesterMonths.map(() => ''),
+          '',
           '',
           'Pelatih Ekstrakurikuler',
-          '',
           ''
         ]);
         rows.push([]);
@@ -911,10 +887,9 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
           selectedSekolah?.kepalaSekolah || 'Kepala Sekolah',
           '',
           '',
-          ...semesterMonths.map(() => ''),
+          '',
           '',
           pelatihUser?.name || 'Pelatih Ekstrakurikuler',
-          '',
           ''
         ]);
         rows.push([
@@ -922,10 +897,9 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
           `NIP. ${selectedSekolah?.nipKepalaSekolah || '-'}`,
           '',
           '',
-          ...semesterMonths.map(() => ''),
+          '',
           '',
           pelatihUser?.nip ? `NIP. ${pelatihUser.nip}` : 'Pelatih Pembina Marching Band',
-          '',
           ''
         ]);
       }
@@ -1113,14 +1087,12 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
   <table class="data-table">
     <thead>
       <tr>
-        <th style="width: 4%;">No</th>
-        <th style="width: 20%;">Nama Lengkap Anggota</th>
-        <th style="width: 8%;">Kelas</th>
-        <th style="width: 14%;">Divisi / Alat</th>
-        ${semesterMonths.map(m => `<th style="width: 6%;">${m.substring(0, 3)}</th>`).join('')}
-        <th style="width: 6%;">Total Hadir</th>
-        <th style="width: 7%;">Nilai</th>
-        <th style="width: 10%;">Predikat</th>
+        <th style="width: 5%;">No</th>
+        <th style="width: 24%;">Nama Lengkap Anggota</th>
+        <th style="width: 9%;">Kelas</th>
+        <th style="width: 16%;">Divisi / Alat</th>
+        <th style="width: 9%;">Nilai</th>
+        <th style="width: 12%;">Predikat</th>
         <th>Deskripsi Capaian</th>
       </tr>
     </thead>
@@ -1131,8 +1103,6 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
           <td style="text-align: center;"><b>${row.anggota.nama}</b></td>
           <td>${row.anggota.kelas || '-'}</td>
           <td class="text-left">${row.anggota.divisiNama || '-'}</td>
-          ${semesterMonths.map(m => `<td>${row.monthlyAttendance[m] || 0}</td>`).join('')}
-          <td><b>${row.totalHadir}</b></td>
           <td><b>${row.nilaiAngka} (${row.nilaiHuruf})</b></td>
           <td>${row.predikat}</td>
           <td class="text-left" style="font-size: 8pt;">${row.keterangan}</td>
@@ -1682,34 +1652,20 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
         <div className="overflow-x-auto border border-slate-400 mb-2 rounded-xs">
           <table className="w-full text-left text-[10px] border-collapse">
             <thead>
-              <tr className="bg-slate-100 text-slate-900 font-bold">
-                <th rowSpan={2} className="py-1 px-1.5 border-r border-b border-slate-400 text-center w-6">No</th>
-                <th rowSpan={2} className="py-1 px-2 border-r border-b border-slate-400 text-left">Nama Peserta Didik</th>
-                <th rowSpan={2} className="py-1 px-1.5 border-r border-b border-slate-400 text-center w-10">Kelas</th>
-                <th rowSpan={2} className="py-1 px-2 border-r border-b border-slate-400 text-left w-24">Divisi</th>
-                <th colSpan={semesterMonths.length} className="py-0.5 px-1 border-r border-b border-slate-400 text-center bg-blue-50/70 font-black">
-                  Presensi Latihan Bulanan
-                </th>
-                <th rowSpan={2} className="py-1 px-1.5 border-r border-b border-slate-400 text-center w-11 bg-slate-50 font-black">Total Hadir</th>
-                <th rowSpan={2} className="py-1 px-1.5 border-r border-b border-slate-400 text-center w-12 bg-amber-50 font-black">Nilai</th>
-                <th rowSpan={2} className="py-1 px-2 border-r border-b border-slate-400 text-center w-18 font-black">Predikat</th>
-                <th rowSpan={2} className="py-1 px-2 border-b border-slate-400 text-left">Capaian Kompetensi / Keterangan</th>
-              </tr>
-              <tr className="bg-slate-100 text-slate-900 font-bold border-b border-slate-400 text-[9px]">
-                {semesterMonths.map(monthName => (
-                  <th
-                    key={monthName}
-                    className="py-0.5 px-1 border-r border-slate-400 text-center w-8 bg-blue-50/40"
-                  >
-                    {monthName.substring(0, 3)}
-                  </th>
-                ))}
+              <tr className="bg-slate-100 text-slate-900 font-bold border-b border-slate-400">
+                <th className="py-1.5 px-1.5 border-r border-slate-400 text-center w-8">No</th>
+                <th className="py-1.5 px-2 border-r border-slate-400 text-left">Nama Peserta Didik</th>
+                <th className="py-1.5 px-1.5 border-r border-slate-400 text-center w-12">Kelas</th>
+                <th className="py-1.5 px-2 border-r border-slate-400 text-left w-28">Divisi</th>
+                <th className="py-1.5 px-1.5 border-r border-slate-400 text-center w-16 bg-amber-50 font-black">Nilai</th>
+                <th className="py-1.5 px-2 border-r border-slate-400 text-center w-24 font-black">Predikat</th>
+                <th className="py-1.5 px-2 text-left">Capaian Kompetensi / Keterangan</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-300">
               {gradedStudents.length === 0 ? (
                 <tr>
-                  <td colSpan={6 + semesterMonths.length} className="py-5 text-center text-slate-500 italic">
+                  <td colSpan={7} className="py-5 text-center text-slate-500 italic">
                     Belum ada data anggota pada sekolah dan divisi yang dipilih.
                   </td>
                 </tr>
@@ -1741,24 +1697,6 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
                       </td>
                       <td className="py-1 px-2 border-r border-slate-300 text-slate-700">
                         {row.anggota.divisiNama || '-'}
-                      </td>
-                      {/* Presensi Tiap Bulan */}
-                      {semesterMonths.map(monthName => {
-                        const count = row.monthlyAttendance[monthName] || 0;
-                        return (
-                          <td
-                            key={monthName}
-                            className={`py-1 px-1 border-r border-slate-300 text-center ${
-                              count > 0 ? 'text-slate-900 font-bold bg-slate-50/30' : 'text-slate-400'
-                            }`}
-                          >
-                            {count > 0 ? count : '-'}
-                          </td>
-                        );
-                      })}
-                      {/* Total Hadir */}
-                      <td className="py-1 px-1.5 border-r border-slate-300 text-center font-black text-blue-900 bg-blue-50/40">
-                        {row.totalHadir}
                       </td>
                       {/* Nilai Angka & Huruf */}
                       <td className="py-1 px-1 border-r border-slate-300 text-center">
