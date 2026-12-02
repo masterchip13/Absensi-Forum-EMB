@@ -9,7 +9,7 @@ import { StorageService } from '../data/storage';
 import { StudentWetSignature, getStudentSignatureDataUrl } from '../utils/studentSignature';
 import { formatNamaKapital, formatKelasAngka } from '../utils/nameFormatter';
 import { SignaturePad } from './SignaturePad';
-import { BULAN_OPTIONS, MONTH_SHORT_MAP, getCurrentMonthName, parseLocalDate } from '../utils/dateUtils';
+import { BULAN_OPTIONS, MONTH_SHORT_MAP, getCurrentMonthName, parseLocalDate, getDateSortTimestamp } from '../utils/dateUtils';
 import { showToast } from '../utils/uiDialogs';
 
 interface RekapPdfProps {
@@ -199,31 +199,55 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
     return anggotaList.filter(a => a.sekolahId === filterSekolahId && isStudentPresentInMonth(a.id)).length;
   }, [anggotaList, filterSekolahId, filterBulan, absenSiswaList]);
 
-  // Filter Absen Pelatih by selected school, year, and month
+  // Filter Absen Pelatih by selected school, year, and month, sorted chronologically (oldest to newest)
   const selectedMonthShort = MONTH_SHORT_MAP[filterBulan] || filterBulan.substring(0, 3);
   const targetMonthIndex = BULAN_OPTIONS.indexOf(filterBulan);
-  const schoolAbsenPelatih = absenPelatihList.filter(a => {
-    if (a.sekolahId !== filterSekolahId) return false;
-    if (a.tahunAjaran && filterTahunAjaran && a.tahunAjaran !== filterTahunAjaran) return false;
-    if (filterBulan) {
-      if (a.tanggal) {
-        const parsed = parseLocalDate(a.tanggal);
-        if (!isNaN(parsed.getTime())) {
-          return parsed.getMonth() === targetMonthIndex;
+  const schoolAbsenPelatih = useMemo(() => {
+    const filtered = absenPelatihList.filter(a => {
+      if (a.sekolahId !== filterSekolahId) return false;
+      if (a.tahunAjaran && filterTahunAjaran && a.tahunAjaran !== filterTahunAjaran) return false;
+      if (filterBulan) {
+        if (a.tanggal) {
+          const parsed = parseLocalDate(a.tanggal);
+          if (!isNaN(parsed.getTime())) {
+            return parsed.getMonth() === targetMonthIndex;
+          }
         }
+        const formattedMatch = a.hariTanggalFormat ? a.hariTanggalFormat.toLowerCase().includes(selectedMonthShort.toLowerCase()) : true;
+        return formattedMatch;
       }
-      const formattedMatch = a.hariTanggalFormat ? a.hariTanggalFormat.toLowerCase().includes(selectedMonthShort.toLowerCase()) : true;
-      return formattedMatch;
-    }
-    return true;
-  });
+      return true;
+    });
 
-  const documentationItems = schoolAbsenPelatih.filter(a => !!a.fotoDokumentasiUrl);
-  const schoolEvents = eventsList.filter(e => {
-    if (e.sekolahId !== filterSekolahId) return false;
-    if (e.tahunAjaran && filterTahunAjaran && e.tahunAjaran !== filterTahunAjaran) return false;
-    return true;
-  });
+    return [...filtered].sort((a, b) => {
+      const tsDiff = getDateSortTimestamp(a.tanggal, a.hariTanggalFormat) - getDateSortTimestamp(b.tanggal, b.hariTanggalFormat);
+      if (tsDiff !== 0) return tsDiff;
+      const timeDiff = (a.jamMulai || '').localeCompare(b.jamMulai || '');
+      if (timeDiff !== 0) return timeDiff;
+      const materiDiff = (a.materiPokok || '').localeCompare(b.materiPokok || '', 'id-ID');
+      if (materiDiff !== 0) return materiDiff;
+      return (a.id || '').localeCompare(b.id || '');
+    });
+  }, [absenPelatihList, filterSekolahId, filterTahunAjaran, filterBulan, targetMonthIndex, selectedMonthShort]);
+
+  const documentationItems = useMemo(
+    () => schoolAbsenPelatih.filter(a => !!a.fotoDokumentasiUrl),
+    [schoolAbsenPelatih]
+  );
+
+  const schoolEvents = useMemo(() => {
+    const filtered = eventsList.filter(e => {
+      if (e.sekolahId !== filterSekolahId) return false;
+      if (e.tahunAjaran && filterTahunAjaran && e.tahunAjaran !== filterTahunAjaran) return false;
+      return true;
+    });
+
+    return [...filtered].sort((a, b) => {
+      const tsDiff = getDateSortTimestamp(a.tanggal) - getDateSortTimestamp(b.tanggal);
+      if (tsDiff !== 0) return tsDiff;
+      return (a.namaEvent || '').localeCompare(b.namaEvent || '', 'id-ID');
+    });
+  }, [eventsList, filterSekolahId, filterTahunAjaran]);
 
   // Filter events matching active selected month
   const eventPhotosForMonth = schoolEvents.filter(e => {
@@ -347,9 +371,10 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
 
   // Get coach signature for a meeting or general (ensures it is identical to inputted signature)
   const coachSignatureUrl = useMemo(() => {
-    // 1. Look for signature in current filtered school sessions
-    const sessionWithSig = schoolAbsenPelatih.find(a => (!leadCoach || a.pelatihId === leadCoach.id) && !!a.parafPelatihUrl)
-      || schoolAbsenPelatih.find(a => !!a.parafPelatihUrl)
+    // 1. Look for signature in current filtered school sessions (prefer most recent inputted signature)
+    const latestSessions = [...schoolAbsenPelatih].reverse();
+    const sessionWithSig = latestSessions.find(a => (!leadCoach || a.pelatihId === leadCoach.id) && !!a.parafPelatihUrl)
+      || latestSessions.find(a => !!a.parafPelatihUrl)
       || absenPelatihList.find(a => a.sekolahId === filterSekolahId && (!leadCoach || a.pelatihId === leadCoach.id) && !!a.parafPelatihUrl)
       || absenPelatihList.find(a => a.sekolahId === filterSekolahId && !!a.parafPelatihUrl)
       || absenPelatihList.find(a => (!leadCoach || a.pelatihId === leadCoach.id) && !!a.parafPelatihUrl);
@@ -370,9 +395,10 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
   // Get second coach signature when in collaborative mode (ensures it is identical to inputted signature)
   const coach2SignatureUrl = useMemo(() => {
     if (!isCoachCollaboration) return '';
-    // 1. Look for parafPelatih2Url in current sessions or all school sessions
-    const sessionWithSig2 = schoolAbsenPelatih.find(a => !!a.parafPelatih2Url)
-      || schoolAbsenPelatih.find(a => partnerCoach && a.pelatihId === partnerCoach.id && !!a.parafPelatihUrl)
+    // 1. Look for parafPelatih2Url in current sessions or all school sessions (prefer most recent)
+    const latestSessions = [...schoolAbsenPelatih].reverse();
+    const sessionWithSig2 = latestSessions.find(a => !!a.parafPelatih2Url)
+      || latestSessions.find(a => partnerCoach && a.pelatihId === partnerCoach.id && !!a.parafPelatihUrl)
       || absenPelatihList.find(a => a.sekolahId === filterSekolahId && !!a.parafPelatih2Url)
       || absenPelatihList.find(a => partnerCoach && a.pelatihId === partnerCoach.id && !!a.parafPelatihUrl);
     if (sessionWithSig2?.parafPelatih2Url) return sessionWithSig2.parafPelatih2Url;
@@ -1088,7 +1114,9 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
       `;
     } else if (resolvedTemplate === 'SDN_SUKAHARJA_01' || resolvedTemplate === 'SDN_SUKAHARJA_03') {
       const schoolTitle = resolvedTemplate === 'SDN_SUKAHARJA_01' ? 'SDN SUKAHARJA 01' : 'SDN SUKAHARJA 03';
-      const meeting = schoolAbsenPelatih[0];
+      const meeting = selectedMeetingIndex === 'ALL'
+        ? schoolAbsenPelatih[0]
+        : (schoolAbsenPelatih[selectedMeetingIndex] || schoolAbsenPelatih[0]);
 
       const leftRows = paddedPage1to30Rows.map((student, idx) => {
         let ttdHtml = '';

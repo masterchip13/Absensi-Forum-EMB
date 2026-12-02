@@ -86,3 +86,61 @@ export function formatIndonesianDate(dateStr?: string): string {
   const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Ags', 'Sep', 'Okt', 'Nov', 'Des'];
   return `${dayNames[d.getDay()]}, ${d.getDate()} ${monthNames[d.getMonth()]} ${d.getFullYear()}`;
 }
+
+const INDONESIAN_MONTH_TOKEN_MAP: Record<string, number> = {
+  jan: 0, januari: 0,
+  feb: 1, februari: 1,
+  mar: 2, maret: 2,
+  apr: 3, april: 3,
+  mei: 4,
+  jun: 5, juni: 5,
+  jul: 6, juli: 6,
+  ags: 7, agu: 7, agustus: 7,
+  sep: 8, sept: 8, september: 8,
+  okt: 9, oktober: 9,
+  nov: 10, november: 10,
+  des: 11, desember: 11
+};
+
+/**
+ * Converts a YYYY-MM-DD, DD/MM/YYYY, ISO string, or Indonesian formatted date
+ * into a local timestamp for chronological sorting (oldest to newest).
+ */
+export function getDateSortTimestamp(dateStr?: string, fallbackFormatted?: string): number {
+  const tryParse = (raw?: string): number | null => {
+    if (!raw) return null;
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+
+    const isoDateMatch = trimmed.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+    if (isoDateMatch) {
+      const y = Number(isoDateMatch[1]);
+      const m = Number(isoDateMatch[2]) - 1;
+      const d = Number(isoDateMatch[3]);
+      return new Date(y, m, d).getTime();
+    }
+
+    const dmyMatch = trimmed.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+    if (dmyMatch) {
+      const d = Number(dmyMatch[1]);
+      const m = Number(dmyMatch[2]) - 1;
+      const y = Number(dmyMatch[3]);
+      return new Date(y, m, d).getTime();
+    }
+
+    const indoMatch = trimmed.match(/(\d{1,2})\s+([a-zA-Z]+)\s+(\d{4})/);
+    if (indoMatch) {
+      const d = Number(indoMatch[1]);
+      const monthIdx = INDONESIAN_MONTH_TOKEN_MAP[indoMatch[2].toLowerCase()];
+      const y = Number(indoMatch[3]);
+      if (monthIdx !== undefined) {
+        return new Date(y, monthIdx, d).getTime();
+      }
+    }
+
+    const parsed = Date.parse(trimmed);
+    return Number.isNaN(parsed) ? null : parsed;
+  };
+
+  return tryParse(dateStr) ?? tryParse(fallbackFormatted) ?? Number.MAX_SAFE_INTEGER;
+}

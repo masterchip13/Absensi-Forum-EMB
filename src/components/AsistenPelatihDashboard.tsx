@@ -5,7 +5,7 @@ import { SignaturePad } from './SignaturePad';
 import { NavDropdown, NavDropdownGroup } from './NavDropdown';
 import { compressImageDataUrl } from '../utils/imageCompressor';
 import { TutWuriLogo, MarchingBandLogo } from './Logos';
-import { getLocalDateString, parseLocalDate, BULAN_OPTIONS, getCurrentMonthName } from '../utils/dateUtils';
+import { getLocalDateString, parseLocalDate, BULAN_OPTIONS, getCurrentMonthName, getDateSortTimestamp } from '../utils/dateUtils';
 import { askConfirm, showToast } from '../utils/uiDialogs';
 import {
   Calendar,
@@ -251,16 +251,24 @@ export const AsistenPelatihDashboard: React.FC<AsistenPelatihDashboardProps> = (
     }
   };
 
-  // Monthly Report Data
+  // Monthly Report Data (sorted oldest to newest)
   const monthlyReportData = useMemo(() => {
-    return myAbsenList.filter(item => {
-      if (!item.tanggal) return false;
-      const d = parseLocalDate(item.tanggal);
-      const m = bulanList[d.getMonth()];
-      if (m !== filterBulan) return false;
-      if (filterSekolah !== 'all' && item.sekolahId !== filterSekolah) return false;
-      return true;
-    });
+    return myAbsenList
+      .filter(item => {
+        if (!item.tanggal) return false;
+        const d = parseLocalDate(item.tanggal);
+        const m = bulanList[d.getMonth()];
+        if (m !== filterBulan) return false;
+        if (filterSekolah !== 'all' && item.sekolahId !== filterSekolah) return false;
+        return true;
+      })
+      .sort((a, b) => {
+        const tsDiff = getDateSortTimestamp(a.tanggal, a.hariTanggalFormat) - getDateSortTimestamp(b.tanggal, b.hariTanggalFormat);
+        if (tsDiff !== 0) return tsDiff;
+        const timeDiff = (a.jamMulai || '').localeCompare(b.jamMulai || '');
+        if (timeDiff !== 0) return timeDiff;
+        return (a.kegiatanPendampingan || '').localeCompare(b.kegiatanPendampingan || '', 'id-ID');
+      });
   }, [myAbsenList, filterBulan, filterSekolah, bulanList]);
 
   // Status Badge Helper
