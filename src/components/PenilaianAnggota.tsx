@@ -1682,18 +1682,18 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
         <div className="overflow-x-auto border border-slate-400 mb-2 rounded-xs">
           <table className="w-full text-left text-[10px] border-collapse">
             <thead>
-              <tr className="bg-slate-100 text-slate-900 font-bold border-b border-slate-400">
-                <th rowSpan={2} className="py-1 px-1.5 border-r border-slate-400 text-center w-6">No</th>
-                <th rowSpan={2} className="py-1 px-2 border-r border-slate-400 text-left">Nama Peserta Didik</th>
-                <th rowSpan={2} className="py-1 px-1.5 border-r border-slate-400 text-center w-10">Kelas</th>
-                <th rowSpan={2} className="py-1 px-2 border-r border-slate-400 text-left w-24">Divisi</th>
-                <th colSpan={semesterMonths.length} className="py-0.5 px-1 border-r border-slate-400 text-center bg-blue-50/70 font-black">
+              <tr className="bg-slate-100 text-slate-900 font-bold">
+                <th rowSpan={2} className="py-1 px-1.5 border-r border-b border-slate-400 text-center w-6">No</th>
+                <th rowSpan={2} className="py-1 px-2 border-r border-b border-slate-400 text-left">Nama Peserta Didik</th>
+                <th rowSpan={2} className="py-1 px-1.5 border-r border-b border-slate-400 text-center w-10">Kelas</th>
+                <th rowSpan={2} className="py-1 px-2 border-r border-b border-slate-400 text-left w-24">Divisi</th>
+                <th colSpan={semesterMonths.length} className="py-0.5 px-1 border-r border-b border-slate-400 text-center bg-blue-50/70 font-black">
                   Presensi Latihan Bulanan
                 </th>
-                <th rowSpan={2} className="py-1 px-1.5 border-r border-slate-400 text-center w-11 bg-slate-50 font-black">Total Hadir</th>
-                <th rowSpan={2} className="py-1 px-1.5 border-r border-slate-400 text-center w-12 bg-amber-50 font-black">Nilai</th>
-                <th rowSpan={2} className="py-1 px-2 border-r border-slate-400 text-center w-18 font-black">Predikat</th>
-                <th rowSpan={2} className="py-1 px-2 text-left">Capaian Kompetensi / Keterangan</th>
+                <th rowSpan={2} className="py-1 px-1.5 border-r border-b border-slate-400 text-center w-11 bg-slate-50 font-black">Total Hadir</th>
+                <th rowSpan={2} className="py-1 px-1.5 border-r border-b border-slate-400 text-center w-12 bg-amber-50 font-black">Nilai</th>
+                <th rowSpan={2} className="py-1 px-2 border-r border-b border-slate-400 text-center w-18 font-black">Predikat</th>
+                <th rowSpan={2} className="py-1 px-2 border-b border-slate-400 text-left">Capaian Kompetensi / Keterangan</th>
               </tr>
               <tr className="bg-slate-100 text-slate-900 font-bold border-b border-slate-400 text-[9px]">
                 {semesterMonths.map(monthName => (

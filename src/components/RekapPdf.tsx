@@ -2303,13 +2303,13 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
                       {/* Table: No., Nama Anggota (Centered), Kelas, Tanggal/Tanda Tangan (1-5) */}
                       <table className="w-full border-collapse border border-black text-[9.5px] text-center">
                         <thead>
-                          <tr className="font-bold border-b border-black">
+                          <tr className="font-bold">
                             <th rowSpan={2} className="border border-black p-1 w-8 align-middle">No.</th>
                             <th rowSpan={2} className="border border-black p-1 text-center align-middle">Nama Anggota</th>
                             <th rowSpan={2} className="border border-black p-1 w-16 align-middle">Kelas</th>
                             <th colSpan={5} className="border border-black p-1">Tanggal/Tanda Tangan</th>
                           </tr>
-                          <tr className="font-bold border-b border-black">
+                          <tr className="font-bold">
                             <th className="border border-black p-0.5 w-10">1</th>
                             <th className="border border-black p-0.5 w-10">2</th>
                             <th className="border border-black p-0.5 w-10">3</th>
