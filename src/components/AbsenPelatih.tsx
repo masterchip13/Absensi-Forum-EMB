@@ -3,7 +3,7 @@ import { AbsenPelatihItem, JadwalLatihan, Sekolah, User } from '../types';
 import { StorageService } from '../data/storage';
 import { SignaturePad } from './SignaturePad';
 import { Camera, CheckCircle2, Plus, Trash2, Edit2, AlertCircle, ShieldCheck, Users, PenTool, Clock } from 'lucide-react';
-import { compressImageDataUrl } from '../utils/imageCompressor';
+import { compressImageDataUrl, compressSignatureDataUrl } from '../utils/imageCompressor';
 import { getLocalDateString, formatIndonesianDate, parseLocalDate } from '../utils/dateUtils';
 import { askConfirm, showToast } from '../utils/uiDialogs';
 
@@ -160,10 +160,10 @@ export const AbsenPelatih: React.FC<AbsenPelatihProps> = ({
       return;
     }
 
-    // Compress photo and signature if needed
+    // Compress photo and keep signatures crisp transparent PNGs
     const compressedPhoto = fotoDokumentasiUrl ? await compressImageDataUrl(fotoDokumentasiUrl, 500, 0.65) : '';
-    const compressedParaf = parafPelatihUrl ? await compressImageDataUrl(parafPelatihUrl, 300, 0.7) : '';
-    const compressedParaf2 = (includePelatih2 && parafPelatih2Url) ? await compressImageDataUrl(parafPelatih2Url, 300, 0.7) : '';
+    const compressedParaf = parafPelatihUrl ? await compressSignatureDataUrl(parafPelatihUrl, 360) : '';
+    const compressedParaf2 = (includePelatih2 && parafPelatih2Url) ? await compressSignatureDataUrl(parafPelatih2Url, 360) : '';
 
     // Format Hari Tanggal using local date parsing
     const d = parseLocalDate(tanggal);

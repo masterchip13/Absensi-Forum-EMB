@@ -80,9 +80,10 @@ export default function App() {
   useEffect(() => {
     loadAllData();
     const unsubStatus = onSyncStatusChange(setSyncStatus);
-    FirebaseSync.init(loadAllData);
+    void FirebaseSync.init(loadAllData);
     return () => {
       unsubStatus();
+      FirebaseSync.stop();
     };
   }, [loadAllData]);
 

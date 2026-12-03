@@ -25,6 +25,7 @@ import { AbsenPelatihItem, Anggota, EventLog } from '../types';
 import { formatKelasAngka, formatNamaKapital } from './nameFormatter';
 import { getStudentSignatureDataUrl } from './studentSignature';
 import { getLogoDataUrl } from '../components/Logos';
+import { enhanceSignatureDataUrl } from './signatureEnhancer';
 
 export type ResolvedWordTemplate =
   | 'SMPN2_CIGOMBONG'
@@ -71,6 +72,7 @@ export interface WordReportExportParams {
   schoolEvents: EventLog[];
   activeEventPhotos: EventLog[];
   documentationItems: AbsenPelatihItem[];
+  studentSignatureScale?: number;
   getStudentAttendanceStatus: (
     student: Anggota | null,
     kolomIndex: number
@@ -132,28 +134,36 @@ function dataUrlToUint8Array(dataUrl: string): Uint8Array {
 function createImageResolver() {
   const cache = new Map<string, Promise<ResolvedImage | null>>();
 
-  return (src: string | undefined | null, maxWidth: number, maxHeight: number): Promise<ResolvedImage | null> => {
+  return (
+    src: string | undefined | null,
+    maxWidth: number,
+    maxHeight: number,
+    isSignature = false
+  ): Promise<ResolvedImage | null> => {
     if (!src) return Promise.resolve(null);
-    const cacheKey = `${src}::${maxWidth}x${maxHeight}`;
+    const cacheKey = `${src}::${maxWidth}x${maxHeight}::${isSignature ? 'sig' : 'img'}`;
     const existing = cache.get(cacheKey);
     if (existing) return existing;
 
     const promise = (async (): Promise<ResolvedImage | null> => {
       try {
+        const finalSrc = isSignature ? await enhanceSignatureDataUrl(src) : src;
+        if (!finalSrc) return null;
+
         const img = new Image();
-        if (!src.startsWith('data:')) {
+        if (!finalSrc.startsWith('data:')) {
           img.crossOrigin = 'anonymous';
         }
 
         const loaded = await new Promise<boolean>((resolve) => {
           img.onload = () => resolve(true);
           img.onerror = () => resolve(false);
-          img.src = src;
+          img.src = finalSrc;
         });
 
         if (loaded && img.naturalWidth > 0 && img.naturalHeight > 0) {
           const fitted = fitDimensions(img.naturalWidth, img.naturalHeight, maxWidth, maxHeight);
-          const scale = src.startsWith('data:image/svg') ? 2 : 1;
+          const scale = finalSrc.startsWith('data:image/svg') ? 2 : 1;
           const canvas = document.createElement('canvas');
           canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
           canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
@@ -313,6 +323,7 @@ export async function exportReportToWord(params: WordReportExportParams): Promis
     schoolEvents,
     activeEventPhotos,
     documentationItems,
+    studentSignatureScale = 115,
     getStudentAttendanceStatus,
   } = params;
 
@@ -322,10 +333,18 @@ export async function exportReportToWord(params: WordReportExportParams): Promis
   const contentWidthTwips = convertMillimetersToTwip(pageWidthMm - marginMm * 2);
   const resolveImg = createImageResolver();
 
+  const sigScale = Math.max(0.5, Math.min(1.6, studentSignatureScale / 100));
+  const getStudentWordSigBox = (cellWidthTwips: number, baseHeightPx: number) => {
+    const innerCellW = Math.max(24, Math.floor(cellWidthTwips / 15) - 6);
+    const targetW = Math.min(innerCellW, Math.round(innerCellW * 0.85 * sigScale));
+    const targetH = Math.min(25, Math.max(12, Math.round(baseHeightPx * 0.88 * sigScale)));
+    return { w: targetW, h: targetH };
+  };
+
   const [coachSig1Img, coachSig2Img, asistenSigImg, tutWuriImg, marchingLogoImg] = await Promise.all([
-    resolveImg(coachSignatureUrl, 110, 46),
-    resolveImg(coach2SignatureUrl, 110, 46),
-    resolveImg(asistenSignatureUrl, 110, 46),
+    resolveImg(coachSignatureUrl, 124, 52, true),
+    resolveImg(coach2SignatureUrl, 124, 52, true),
+    resolveImg(asistenSignatureUrl, 124, 52, true),
     resolveImg(getLogoDataUrl('tutwuri'), 54, 54),
     resolveImg(getLogoDataUrl('marching'), 54, 54),
   ]);
@@ -646,8 +665,8 @@ export async function exportReportToWord(params: WordReportExportParams): Promis
       const sig1Src = row?.parafPelatihUrl || (row ? coachSignatureUrl : '');
       const sig2Src = row?.parafPelatih2Url || (isCoachCollaboration && row ? coach2SignatureUrl : '');
       const [sig1Img, sig2Img] = await Promise.all([
-        resolveImg(sig1Src, 65, 32),
-        resolveImg(sig2Src, 65, 32),
+        resolveImg(sig1Src, 76, 36, true),
+        resolveImg(sig2Src, 76, 36, true),
       ]);
 
       const sigCellChildren: Array<Paragraph | Table> = [];
@@ -745,7 +764,8 @@ export async function exportReportToWord(params: WordReportExportParams): Promis
     );
 
     // Pages 2+: Daftar Hadir Peserta (30 per A4 page)
-    const studentCols = splitCols(contentWidthTwips, [6, 36, 13, 9, 9, 9, 9, 9]);
+    const studentCols = splitCols(contentWidthTwips, [6, 33, 11, 10, 10, 10, 10, 10]);
+    const cigSigBox = getStudentWordSigBox(studentCols[3], 21);
     for (const page of anggotaPages) {
       children.push(
         makePageBreakPara(),
@@ -843,7 +863,7 @@ export async function exportReportToWord(params: WordReportExportParams): Promis
             const st = getStudentAttendanceStatus(student, col);
             if (!st.isPresent) return { img: null as ResolvedImage | null, label: st.label || '' };
             const sigSrc = st.customSig || student.signatureUrl || getStudentSignatureDataUrl(student.nama, col);
-            const img = await resolveImg(sigSrc, 42, 16);
+            const img = await resolveImg(sigSrc, cigSigBox.w, cigSigBox.h, true);
             return { img, label: '' };
           })
         );
@@ -875,7 +895,7 @@ export async function exportReportToWord(params: WordReportExportParams): Promis
                 new TableCell({
                   width: { size: studentCols[3 + cIdx], type: WidthType.DXA },
                   verticalAlign: VerticalAlignTable.CENTER,
-                  margins: { top: 15, bottom: 15, left: 25, right: 25 },
+                  margins: { top: 8, bottom: 8, left: 15, right: 15 },
                   children: [
                     cell.img
                       ? makeImagePara(cell.img, AlignmentType.CENTER, 0)
@@ -994,7 +1014,8 @@ export async function exportReportToWord(params: WordReportExportParams): Promis
             const st = getStudentAttendanceStatus(student, meetingCol);
             if (st.isPresent) {
               const sigSrc = st.customSig || student.signatureUrl || getStudentSignatureDataUrl(student.nama, meetingCol);
-              sigImg = await resolveImg(sigSrc, 44, 15);
+              const sukaBox = getStudentWordSigBox(subCols[2], 19);
+              sigImg = await resolveImg(sigSrc, sukaBox.w, sukaBox.h, true);
             } else {
               statusLabel = st.label || '';
             }
@@ -1019,7 +1040,7 @@ export async function exportReportToWord(params: WordReportExportParams): Promis
               new TableCell({
                 width: { size: subCols[2], type: WidthType.DXA },
                 verticalAlign: VerticalAlignTable.CENTER,
-                margins: { top: 10, bottom: 10, left: 20, right: 20 },
+                margins: { top: 6, bottom: 6, left: 12, right: 12 },
                 children: [
                   sigImg
                     ? makeImagePara(sigImg, AlignmentType.CENTER, 0)
@@ -1211,8 +1232,8 @@ export async function exportReportToWord(params: WordReportExportParams): Promis
       const sig1Src = row?.parafPelatihUrl || (row ? coachSignatureUrl : '');
       const sig2Src = row?.parafPelatih2Url || (isCoachCollaboration && row ? coach2SignatureUrl : '');
       const [sig1Img, sig2Img] = await Promise.all([
-        resolveImg(sig1Src, 55, 26),
-        resolveImg(sig2Src, 55, 26),
+        resolveImg(sig1Src, 68, 32, true),
+        resolveImg(sig2Src, 68, 32, true),
       ]);
 
       const sigChildren: Array<Paragraph | Table> = [];
@@ -1371,7 +1392,8 @@ export async function exportReportToWord(params: WordReportExportParams): Promis
     );
 
     // Pages 2+: Presensi Anggota
-    const stdStudentCols = splitCols(contentWidthTwips, [6, 28, 10, 21, 7, 7, 7, 7, 7]);
+    const stdStudentCols = splitCols(contentWidthTwips, [6, 26, 9, 19, 8, 8, 8, 8, 8]);
+    const stdSigBox = getStudentWordSigBox(stdStudentCols[4], 20);
     for (const page of anggotaPages) {
       children.push(
         makePageBreakPara(),
@@ -1405,7 +1427,7 @@ export async function exportReportToWord(params: WordReportExportParams): Promis
             const st = getStudentAttendanceStatus(student, col);
             if (!st.isPresent) return { img: null as ResolvedImage | null, label: st.label || '' };
             const sigSrc = st.customSig || student.signatureUrl || getStudentSignatureDataUrl(student.nama, col);
-            const img = await resolveImg(sigSrc, 36, 15);
+            const img = await resolveImg(sigSrc, stdSigBox.w, stdSigBox.h, true);
             return { img, label: '' };
           })
         );
@@ -1443,7 +1465,7 @@ export async function exportReportToWord(params: WordReportExportParams): Promis
                 new TableCell({
                   width: { size: stdStudentCols[4 + cIdx], type: WidthType.DXA },
                   verticalAlign: VerticalAlignTable.CENTER,
-                  margins: { top: 15, bottom: 15, left: 20, right: 20 },
+                  margins: { top: 8, bottom: 8, left: 12, right: 12 },
                   children: [
                     cell.img
                       ? makeImagePara(cell.img, AlignmentType.CENTER, 0)

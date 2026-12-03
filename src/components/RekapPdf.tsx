@@ -12,6 +12,36 @@ import { SignaturePad } from './SignaturePad';
 import { BULAN_OPTIONS, MONTH_SHORT_MAP, getCurrentMonthName, parseLocalDate, getDateSortTimestamp } from '../utils/dateUtils';
 import { showToast } from '../utils/uiDialogs';
 import { exportReportToWord } from '../utils/wordReportExporter';
+import { enhanceSignatureDataUrl, getCachedEnhancedSignature } from '../utils/signatureEnhancer';
+
+const SignatureImg: React.FC<{
+  src: string;
+  alt: string;
+  className?: string;
+}> = ({ src, alt, className = '' }) => {
+  const [resolvedSrc, setResolvedSrc] = useState<string>(() => getCachedEnhancedSignature(src));
+
+  useEffect(() => {
+    let cancelled = false;
+    setResolvedSrc(getCachedEnhancedSignature(src));
+    enhanceSignatureDataUrl(src).then((enhanced) => {
+      if (!cancelled && enhanced) {
+        setResolvedSrc(enhanced);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [src]);
+
+  return (
+    <img
+      src={resolvedSrc || src}
+      alt={alt}
+      className={className}
+    />
+  );
+};
 
 interface RekapPdfProps {
   sekolahList: Sekolah[];
@@ -51,6 +81,14 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
   const [orientasiKertas, setOrientasiKertas] = useState<'portrait' | 'landscape'>('portrait');
   // User requirement: "Masukan absen sesuai dengan nama anggota yang hadir kedalam laporan, jika tidak hadir tidak perlu dimasukan"
   const [filterHanyaHadir, setFilterHanyaHadir] = useState<boolean>(true);
+  const [studentSignatureScale, setStudentSignatureScale] = useState<number>(() => {
+    const saved = Number(localStorage.getItem('rekap_student_sig_scale'));
+    return Number.isFinite(saved) && saved >= 60 && saved <= 150 ? saved : 115;
+  });
+
+  useEffect(() => {
+    localStorage.setItem('rekap_student_sig_scale', String(studentSignatureScale));
+  }, [studentSignatureScale]);
 
   useEffect(() => {
     if (selectedSekolahId) {
@@ -457,6 +495,27 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
     if (detectedAsistenLog?.parafAsistenUrl) return detectedAsistenLog.parafAsistenUrl;
     return getStudentSignatureDataUrl(asistenName || 'Asisten Pelatih', 77);
   }, [customAsistenSig, detectedAsistenLog, asistenName]);
+
+  // Pre-warm enhanced bold signature cache so print/PDF/image exports have zero delay
+  useEffect(() => {
+    const sigs = new Set<string>();
+    if (coachSignatureUrl) sigs.add(coachSignatureUrl);
+    if (coach2SignatureUrl) sigs.add(coach2SignatureUrl);
+    if (asistenSignatureUrl) sigs.add(asistenSignatureUrl);
+    schoolAbsenPelatih.forEach((s) => {
+      if (s.parafPelatihUrl) sigs.add(s.parafPelatihUrl);
+      if (s.parafPelatih2Url) sigs.add(s.parafPelatih2Url);
+    });
+    schoolAnggota.forEach((m) => {
+      if (m.signatureUrl) sigs.add(m.signatureUrl);
+    });
+    absenSiswaList.forEach((a) => {
+      if (a.sekolahId === filterSekolahId && a.signatureUrl) sigs.add(a.signatureUrl);
+    });
+    sigs.forEach((sig) => {
+      void enhanceSignatureDataUrl(sig);
+    });
+  }, [coachSignatureUrl, coach2SignatureUrl, asistenSignatureUrl, schoolAbsenPelatih, schoolAnggota, absenSiswaList, filterSekolahId]);
 
   const timesNewRomanFont = {
     fontFamily: '"Times New Roman", Times, "Liberation Serif", serif'
@@ -884,6 +943,7 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
         schoolEvents,
         activeEventPhotos,
         documentationItems,
+        studentSignatureScale,
         getStudentAttendanceStatus,
       });
     } catch (err) {
@@ -1313,6 +1373,78 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
           )}
         </div>
 
+        {/* Ukuran Persentase Tanda Tangan Anggota agar pas di kotak */}
+        <div className="pt-3 border-t border-slate-100">
+          <div className="bg-slate-50 p-3 rounded-2xl border border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="flex items-start sm:items-center gap-2.5">
+              <div className="p-2 rounded-xl bg-blue-100 text-blue-700 shrink-0">
+                <PenTool className="w-4 h-4" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-bold text-slate-800">
+                    Ukuran Tanda Tangan Anggota di Kotak:
+                  </span>
+                  <span className="text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-blue-600 text-white tabular-nums">
+                    {studentSignatureScale}%
+                  </span>
+                </div>
+                <p className="text-[10.5px] text-slate-500 mt-0.5">
+                  Perbesar atau perkecil persentase agar tanda tangan anggota pas &amp; tegas memenuhi kotak pada PDF, Gambar, dan Word.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 shadow-2xs">
+                <button
+                  type="button"
+                  onClick={() => setStudentSignatureScale(prev => Math.max(60, prev - 5))}
+                  className="w-6 h-6 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center justify-center transition cursor-pointer"
+                  title="Perkecil 5%"
+                >
+                  −
+                </button>
+                <input
+                  type="range"
+                  min={60}
+                  max={150}
+                  step={5}
+                  value={studentSignatureScale}
+                  onChange={(e) => setStudentSignatureScale(Number(e.target.value))}
+                  className="w-28 sm:w-36 accent-blue-600 cursor-pointer"
+                  aria-label="Persentase ukuran tanda tangan anggota"
+                />
+                <button
+                  type="button"
+                  onClick={() => setStudentSignatureScale(prev => Math.min(150, prev + 5))}
+                  className="w-6 h-6 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center justify-center transition cursor-pointer"
+                  title="Perbesar 5%"
+                >
+                  +
+                </button>
+              </div>
+
+              <div className="flex items-center gap-1">
+                {[85, 100, 115, 130, 145].map((pct) => (
+                  <button
+                    key={pct}
+                    type="button"
+                    onClick={() => setStudentSignatureScale(pct)}
+                    className={`px-2 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                      studentSignatureScale === pct
+                        ? 'bg-blue-600 text-white shadow-2xs'
+                        : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    {pct}%
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+
         {/* Extra controls for Sukaharja meeting picker */}
         {(resolvedTemplate === 'SDN_SUKAHARJA_01' || resolvedTemplate === 'SDN_SUKAHARJA_03') && (
           <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
@@ -1472,24 +1604,24 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
                                 <div className="flex items-center justify-around gap-1 px-1">
                                   {/* Pelatih 1 */}
                                   <div className="text-center flex-1">
-                                    <img
+                                    <SignatureImg
                                       src={row?.parafPelatihUrl || coachSignatureUrl}
                                       alt="TTD Pelatih 1"
-                                      className="h-8 max-w-[50px] mx-auto object-contain"
+                                      className="h-10 max-w-[64px] mx-auto object-contain"
                                     />
                                     <span className="text-[7.5px] block font-sans font-bold text-slate-800 truncate leading-tight mt-0.5">
                                       {row?.pelatihNama || leadCoachName}
                                     </span>
                                   </div>
 
-                                  <div className="w-[1px] h-8 bg-black/40 shrink-0"></div>
+                                  <div className="w-[1px] h-9 bg-black/40 shrink-0"></div>
 
                                   {/* Pelatih 2 */}
                                   <div className="text-center flex-1">
-                                    <img
+                                    <SignatureImg
                                       src={row?.parafPelatih2Url || coach2SignatureUrl}
                                       alt="TTD Pelatih 2"
-                                      className="h-8 max-w-[50px] mx-auto object-contain"
+                                      className="h-10 max-w-[64px] mx-auto object-contain"
                                     />
                                     <span className="text-[7.5px] block font-sans font-bold text-slate-800 truncate leading-tight mt-0.5">
                                       {row?.pelatih2Nama || partnerCoachName}
@@ -1498,10 +1630,10 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
                                 </div>
                               ) : row?.parafPelatihUrl ? (
                                 <div className="text-center">
-                                  <img
+                                  <SignatureImg
                                     src={row.parafPelatihUrl}
                                     alt="Tanda Tangan"
-                                    className="h-9 max-w-[90px] mx-auto object-contain"
+                                    className="h-11 max-w-[105px] mx-auto object-contain"
                                   />
                                   {row?.pelatihNama && (
                                     <span className="text-[7.5px] block font-sans text-slate-700 truncate leading-tight mt-0.5">
@@ -1511,10 +1643,10 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
                                 </div>
                               ) : coachSignatureUrl && row ? (
                                 <div className="text-center">
-                                  <img
+                                  <SignatureImg
                                     src={coachSignatureUrl}
                                     alt="Tanda Tangan"
-                                    className="h-9 max-w-[90px] mx-auto object-contain"
+                                    className="h-11 max-w-[105px] mx-auto object-contain"
                                   />
                                 </div>
                               ) : (
@@ -1549,7 +1681,7 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
                           <div className="font-bold text-[11px]">Pelatih</div>
                           <div className="h-16 flex items-center justify-center my-1">
                             {coachSignatureUrl && (
-                              <img src={coachSignatureUrl} alt="TTD Pelatih" className="h-14 max-w-[120px] object-contain" />
+                              <SignatureImg src={coachSignatureUrl} alt="TTD Pelatih" className="h-15 max-w-[135px] object-contain" />
                             )}
                           </div>
                           <div className="border-b border-dotted border-black w-36 mx-auto"></div>
@@ -1562,7 +1694,7 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
                           <div className="font-bold text-[11px]">Pelatih</div>
                           <div className="h-16 flex items-center justify-center my-1">
                             {coach2SignatureUrl && (
-                              <img src={coach2SignatureUrl} alt="TTD Pelatih" className="h-14 max-w-[120px] object-contain" />
+                              <SignatureImg src={coach2SignatureUrl} alt="TTD Pelatih" className="h-15 max-w-[135px] object-contain" />
                             )}
                           </div>
                           <div className="border-b border-dotted border-black w-36 mx-auto"></div>
@@ -1577,7 +1709,7 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
                           <div className="font-bold text-[11px]">Pelatih</div>
                           <div className="h-16 flex items-center justify-center my-1">
                             {coachSignatureUrl && (
-                              <img src={coachSignatureUrl} alt="TTD Pelatih" className="h-14 max-w-[120px] object-contain" />
+                              <SignatureImg src={coachSignatureUrl} alt="TTD Pelatih" className="h-15 max-w-[135px] object-contain" />
                             )}
                           </div>
                           <div className="border-b border-dotted border-black w-36 mx-auto"></div>
@@ -1590,7 +1722,7 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
                           <div className="font-bold text-[11px]">Asisten Pelatih</div>
                           <div className="h-16 flex items-center justify-center my-1">
                             {asistenSignatureUrl && (
-                              <img src={asistenSignatureUrl} alt="TTD Asisten" className="h-14 max-w-[120px] object-contain" />
+                              <SignatureImg src={asistenSignatureUrl} alt="TTD Asisten" className="h-15 max-w-[135px] object-contain" />
                             )}
                           </div>
                           <div className="border-b border-dotted border-black w-36 mx-auto"></div>
@@ -1602,7 +1734,7 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
                       <div className="w-56 text-center">
                         <div className="h-16 flex items-center justify-center my-1">
                           {coachSignatureUrl && (
-                            <img src={coachSignatureUrl} alt="TTD Pelatih" className="h-14 max-w-[120px] object-contain" />
+                            <SignatureImg src={coachSignatureUrl} alt="TTD Pelatih" className="h-15 max-w-[135px] object-contain" />
                           )}
                         </div>
                         <div className="border-b border-dotted border-black w-48 mx-auto"></div>
@@ -1649,11 +1781,11 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
                             <th colSpan={5} className="border border-black p-1">Tanggal/Tanda Tangan</th>
                           </tr>
                           <tr className="font-bold">
-                            <th className="border border-black p-0.5 w-10">1</th>
-                            <th className="border border-black p-0.5 w-10">2</th>
-                            <th className="border border-black p-0.5 w-10">3</th>
-                            <th className="border border-black p-0.5 w-10">4</th>
-                            <th className="border border-black p-0.5 w-10">5</th>
+                            <th className="border border-black p-0.5 w-[52px]">1</th>
+                            <th className="border border-black p-0.5 w-[52px]">2</th>
+                            <th className="border border-black p-0.5 w-[52px]">3</th>
+                            <th className="border border-black p-0.5 w-[52px]">4</th>
+                            <th className="border border-black p-0.5 w-[52px]">5</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -1671,14 +1803,15 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
                                 {[1, 2, 3, 4, 5].map((col) => {
                                   const status = student ? getStudentAttendanceStatus(student, col) : null;
                                   return (
-                                    <td key={col} className="border border-black px-0.5 py-0 align-middle h-7">
+                                    <td key={col} className="border border-black p-0 align-middle h-7">
                                       {status?.isPresent && student ? (
                                         <StudentWetSignature
                                           studentName={formatNamaKapital(student.nama)}
                                           columnIndex={col}
                                           customSignatureUrl={status.customSig || student.signatureUrl}
-                                          height="24px"
+                                          height="26px"
                                           maxWidth="100%"
+                                          scalePercent={studentSignatureScale}
                                         />
                                       ) : (
                                         <span className="font-bold text-black text-[9px]">{status?.label || ''}</span>
@@ -1706,9 +1839,9 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
                             {/* Pelatih 1 */}
                             <div className="min-w-[130px] text-center">
                               <div className="font-bold text-[11px]">Pelatih</div>
-                              <div className="h-14 flex items-center justify-center my-1">
+                              <div className="h-15 flex items-center justify-center my-1">
                                 {coachSignatureUrl && (
-                                  <img src={coachSignatureUrl} alt="TTD Pelatih" className="h-12 max-w-[120px] object-contain" />
+                                  <SignatureImg src={coachSignatureUrl} alt="TTD Pelatih" className="h-14 max-w-[135px] object-contain" />
                                 )}
                               </div>
                               <div className="border-b border-dotted border-black w-36 mx-auto"></div>
@@ -1719,9 +1852,9 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
                             {/* Pelatih 2 */}
                             <div className="min-w-[130px] text-center">
                               <div className="font-bold text-[11px]">Pelatih</div>
-                              <div className="h-14 flex items-center justify-center my-1">
+                              <div className="h-15 flex items-center justify-center my-1">
                                 {coach2SignatureUrl && (
-                                  <img src={coach2SignatureUrl} alt="TTD Pelatih" className="h-12 max-w-[120px] object-contain" />
+                                  <SignatureImg src={coach2SignatureUrl} alt="TTD Pelatih" className="h-14 max-w-[135px] object-contain" />
                                 )}
                               </div>
                               <div className="border-b border-dotted border-black w-36 mx-auto"></div>
@@ -1734,9 +1867,9 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
                             {/* Pelatih */}
                             <div className="min-w-[130px] text-center">
                               <div className="font-bold text-[11px]">Pelatih</div>
-                              <div className="h-14 flex items-center justify-center my-1">
+                              <div className="h-15 flex items-center justify-center my-1">
                                 {coachSignatureUrl && (
-                                  <img src={coachSignatureUrl} alt="TTD Pelatih" className="h-12 max-w-[120px] object-contain" />
+                                  <SignatureImg src={coachSignatureUrl} alt="TTD Pelatih" className="h-14 max-w-[135px] object-contain" />
                                 )}
                               </div>
                               <div className="border-b border-dotted border-black w-36 mx-auto"></div>
@@ -1747,9 +1880,9 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
                             {/* Asisten Pelatih */}
                             <div className="min-w-[130px] text-center">
                               <div className="font-bold text-[11px]">Asisten Pelatih</div>
-                              <div className="h-14 flex items-center justify-center my-1">
+                              <div className="h-15 flex items-center justify-center my-1">
                                 {asistenSignatureUrl && (
-                                  <img src={asistenSignatureUrl} alt="TTD Asisten" className="h-12 max-w-[120px] object-contain" />
+                                  <SignatureImg src={asistenSignatureUrl} alt="TTD Asisten" className="h-14 max-w-[135px] object-contain" />
                                 )}
                               </div>
                               <div className="border-b border-dotted border-black w-36 mx-auto"></div>
@@ -1759,9 +1892,9 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
                           </div>
                         ) : (
                           <div className="w-56 text-center">
-                            <div className="h-14 flex items-center justify-center my-1">
+                            <div className="h-15 flex items-center justify-center my-1">
                               {coachSignatureUrl && (
-                                <img src={coachSignatureUrl} alt="TTD Pelatih" className="h-12 max-w-[120px] object-contain" />
+                                <SignatureImg src={coachSignatureUrl} alt="TTD Pelatih" className="h-14 max-w-[135px] object-contain" />
                               )}
                             </div>
                             <div className="border-b border-dotted border-black w-48 mx-auto"></div>
@@ -1882,7 +2015,7 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
                                 {item.parafPelatihUrl && (
                                   <div className="flex items-center gap-1">
                                     <span className="text-[7.5px] text-slate-500">Paraf:</span>
-                                    <img src={item.parafPelatihUrl} alt="Paraf" className="h-4 max-w-[35px] object-contain" />
+                                    <SignatureImg src={item.parafPelatihUrl} alt="Paraf" className="h-6 max-w-[50px] object-contain" />
                                   </div>
                                 )}
                               </div>
@@ -1966,7 +2099,7 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
                                 <tr className="font-bold border-b border-black h-4.5">
                                   <th className="border border-black p-0.5 w-8 font-bold">NO</th>
                                   <th className="border border-black p-0.5 text-center font-bold">NAMA</th>
-                                  <th className="border border-black p-0.5 w-16 font-bold">TTD</th>
+                                  <th className="border border-black p-0.5 w-20 font-bold">TTD</th>
                                 </tr>
                               </thead>
                               <tbody>
@@ -1980,14 +2113,15 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
                                       <td className="border border-black p-0.5 text-center align-middle truncate max-w-[130px] font-normal text-[8.5px]">
                                         {student ? (formatNamaKapital(student.nama) || '') : ''}
                                       </td>
-                                      <td className="border border-black px-0.5 py-0 align-middle h-6">
+                                      <td className="border border-black p-0 align-middle h-6">
                                         {status?.isPresent && student ? (
                                           <StudentWetSignature
                                             studentName={formatNamaKapital(student.nama)}
                                             columnIndex={meetingCol}
                                             customSignatureUrl={status.customSig || student.signatureUrl}
-                                            height="22px"
+                                            height="23px"
                                             maxWidth="100%"
+                                            scalePercent={studentSignatureScale}
                                           />
                                         ) : (
                                           <span className="font-normal text-[8.5px]">{status?.label || ''}</span>
@@ -2020,14 +2154,15 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
                                       <td className="border border-black p-0.5 text-center align-middle truncate max-w-[130px] font-normal text-[8.5px]">
                                         {student ? (formatNamaKapital(student.nama) || '') : ''}
                                       </td>
-                                      <td className="border border-black px-0.5 py-0 w-16 align-middle h-6">
+                                      <td className="border border-black p-0 w-20 align-middle h-6">
                                         {status?.isPresent && student ? (
                                           <StudentWetSignature
                                             studentName={formatNamaKapital(student.nama)}
                                             columnIndex={meetingCol}
                                             customSignatureUrl={status.customSig || student.signatureUrl}
-                                            height="22px"
+                                            height="23px"
                                             maxWidth="100%"
+                                            scalePercent={studentSignatureScale}
                                           />
                                         ) : (
                                           <span className="font-normal text-[8.5px]">{status?.label || ''}</span>
@@ -2040,12 +2175,12 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
                                 <tr className="border-t border-black h-4">
                                   <td className="border border-black p-0.5 w-8"></td>
                                   <td className="border border-black p-0.5"></td>
-                                  <td className="border border-black p-0.5 w-16"></td>
+                                  <td className="border border-black p-0.5 w-20"></td>
                                 </tr>
                                 <tr className="border-t border-black h-4.5">
                                   <td className="border border-black p-0.5 w-8"></td>
                                   <td className="border border-black p-0.5"></td>
-                                  <td className="border border-black p-0.5 w-16"></td>
+                                  <td className="border border-black p-0.5 w-20"></td>
                                 </tr>
                               </tbody>
                             </table>
@@ -2085,7 +2220,7 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
                               <div className="font-semibold text-[11px]">Pelatih</div>
                               <div className="h-14 flex items-center justify-center">
                                 {coachSignatureUrl && (
-                                  <img src={coachSignatureUrl} alt="TTD Pelatih" className="h-11 max-w-[110px] object-contain" />
+                                  <SignatureImg src={coachSignatureUrl} alt="TTD Pelatih" className="h-13 max-w-[125px] object-contain" />
                                 )}
                               </div>
                               <div className="border-b border-dotted border-black w-36 mx-auto"></div>
@@ -2100,7 +2235,7 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
                               <div className="font-semibold text-[11px]">Pelatih</div>
                               <div className="h-14 flex items-center justify-center">
                                 {coach2SignatureUrl && (
-                                  <img src={coach2SignatureUrl} alt="TTD Pelatih" className="h-11 max-w-[110px] object-contain" />
+                                  <SignatureImg src={coach2SignatureUrl} alt="TTD Pelatih" className="h-13 max-w-[125px] object-contain" />
                                 )}
                               </div>
                               <div className="border-b border-dotted border-black w-36 mx-auto"></div>
@@ -2117,7 +2252,7 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
                               <div className="font-semibold text-[11px]">Pelatih</div>
                               <div className="h-14 flex items-center justify-center">
                                 {coachSignatureUrl && (
-                                  <img src={coachSignatureUrl} alt="TTD Pelatih" className="h-11 max-w-[110px] object-contain" />
+                                  <SignatureImg src={coachSignatureUrl} alt="TTD Pelatih" className="h-13 max-w-[125px] object-contain" />
                                 )}
                               </div>
                               <div className="border-b border-dotted border-black w-36 mx-auto"></div>
@@ -2132,7 +2267,7 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
                               <div className="font-semibold text-[11px]">Asisten Pelatih</div>
                               <div className="h-14 flex items-center justify-center">
                                 {asistenSignatureUrl && (
-                                  <img src={asistenSignatureUrl} alt="TTD Asisten" className="h-11 max-w-[110px] object-contain" />
+                                  <SignatureImg src={asistenSignatureUrl} alt="TTD Asisten" className="h-13 max-w-[125px] object-contain" />
                                 )}
                               </div>
                               <div className="border-b border-dotted border-black w-36 mx-auto"></div>
@@ -2146,7 +2281,7 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
                           <div className="min-w-[180px] text-center">
                             <div className="h-14 flex items-center justify-center">
                               {coachSignatureUrl && (
-                                <img src={coachSignatureUrl} alt="TTD Pembimbing" className="h-11 max-w-[120px] object-contain" />
+                                <SignatureImg src={coachSignatureUrl} alt="TTD Pembimbing" className="h-13 max-w-[130px] object-contain" />
                               )}
                             </div>
                             <div className="border-b border-dotted border-black w-full max-w-[200px] mx-auto"></div>
@@ -2270,7 +2405,7 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
                                 {item.parafPelatihUrl && (
                                   <div className="flex items-center gap-1">
                                     <span className="text-[7.5px] text-slate-500">Paraf:</span>
-                                    <img src={item.parafPelatihUrl} alt="Paraf" className="h-4 max-w-[35px] object-contain" />
+                                    <SignatureImg src={item.parafPelatihUrl} alt="Paraf" className="h-6 max-w-[50px] object-contain" />
                                   </div>
                                 )}
                               </div>
@@ -2354,21 +2489,21 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
                               {has2Sigs ? (
                                 <div className="flex items-center justify-around gap-1 px-0.5">
                                   <div className="text-center flex-1">
-                                    <img
+                                    <SignatureImg
                                       src={row?.parafPelatihUrl || coachSignatureUrl}
                                       alt="TTD 1"
-                                      className="h-6 max-w-[42px] mx-auto object-contain"
+                                      className="h-8 max-w-[54px] mx-auto object-contain"
                                     />
                                     <span className="text-[7px] block font-bold text-slate-800 truncate">
                                       {row?.pelatihNama || leadCoachName}
                                     </span>
                                   </div>
-                                  <div className="w-[1px] h-6 bg-black/40 shrink-0"></div>
+                                  <div className="w-[1px] h-7 bg-black/40 shrink-0"></div>
                                   <div className="text-center flex-1">
-                                    <img
+                                    <SignatureImg
                                       src={row?.parafPelatih2Url || coach2SignatureUrl}
                                       alt="TTD 2"
-                                      className="h-6 max-w-[42px] mx-auto object-contain"
+                                      className="h-8 max-w-[54px] mx-auto object-contain"
                                     />
                                     <span className="text-[7px] block font-bold text-slate-800 truncate">
                                       {row?.pelatih2Nama || partnerCoachName}
@@ -2376,7 +2511,7 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
                                   </div>
                                 </div>
                               ) : row?.parafPelatihUrl ? (
-                                <img src={row.parafPelatihUrl} alt="Paraf" className="h-7 max-w-[55px] mx-auto object-contain" />
+                                <SignatureImg src={row.parafPelatihUrl} alt="Paraf" className="h-9 max-w-[76px] mx-auto object-contain" />
                               ) : (
                                 ''
                               )}
@@ -2464,11 +2599,11 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
                             <th className="border border-black p-1 text-center">NAMA ANGGOTA</th>
                             <th className="border border-black p-1 w-16">KELAS</th>
                             <th className="border border-black p-1 w-24">DIVISI</th>
-                            <th className="border border-black p-1 w-8">1</th>
-                            <th className="border border-black p-1 w-8">2</th>
-                            <th className="border border-black p-1 w-8">3</th>
-                            <th className="border border-black p-1 w-8">4</th>
-                            <th className="border border-black p-1 w-8">5</th>
+                            <th className="border border-black p-1 w-12">1</th>
+                            <th className="border border-black p-1 w-12">2</th>
+                            <th className="border border-black p-1 w-12">3</th>
+                            <th className="border border-black p-1 w-12">4</th>
+                            <th className="border border-black p-1 w-12">5</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -2487,14 +2622,15 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
                                 {[1, 2, 3, 4, 5].map((col) => {
                                   const status = student ? getStudentAttendanceStatus(student, col) : null;
                                   return (
-                                    <td key={col} className="border border-black px-0.5 py-0 align-middle h-7 bg-slate-50/20">
+                                    <td key={col} className="border border-black p-0 align-middle h-7 bg-slate-50/20">
                                       {status?.isPresent && student ? (
                                         <StudentWetSignature
                                           studentName={formatNamaKapital(student.nama)}
                                           columnIndex={col}
                                           customSignatureUrl={status.customSig || student.signatureUrl}
-                                          height="24px"
+                                          height="26px"
                                           maxWidth="100%"
+                                          scalePercent={studentSignatureScale}
                                         />
                                       ) : (
                                         <span className="font-bold text-slate-700 text-[9px]">{status?.label || ''}</span>
@@ -2635,7 +2771,7 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
                               {item.parafPelatihUrl && (
                                 <div className="flex items-center gap-1">
                                   <span className="text-[7.5px] text-slate-500">Paraf:</span>
-                                  <img src={item.parafPelatihUrl} alt="Paraf" className="h-4 max-w-[35px] object-contain" />
+                                  <SignatureImg src={item.parafPelatihUrl} alt="Paraf" className="h-6 max-w-[50px] object-contain" />
                                 </div>
                               )}
                             </div>

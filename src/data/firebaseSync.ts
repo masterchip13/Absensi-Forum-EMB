@@ -3,7 +3,6 @@ import {
   doc,
   setDoc,
   deleteDoc,
-  getDocs,
   onSnapshot,
   writeBatch,
   Unsubscribe
@@ -51,7 +50,17 @@ export type SyncStatus = 'connected' | 'syncing' | 'offline' | 'error';
 
 let syncListeners: Unsubscribe[] = [];
 let currentSyncStatus: SyncStatus = 'offline';
+let hasAttemptedAutoSeed = false;
+let hasLoggedQuotaWarning = false;
+let activeDataUpdateCallback: (() => void) | undefined;
 const statusListeners: ((status: SyncStatus) => void)[] = [];
+
+export function isQuotaExceededError(err: unknown): boolean {
+  if (!err) return false;
+  const code = (err as { code?: string })?.code;
+  const msg = err instanceof Error ? err.message : String(err);
+  return code === 'resource-exhausted' || /quota/i.test(msg);
+}
 
 export function onSyncStatusChange(callback: (status: SyncStatus) => void) {
   statusListeners.push(callback);
@@ -67,6 +76,32 @@ function updateSyncStatus(newStatus: SyncStatus) {
   statusListeners.forEach(cb => cb(newStatus));
 }
 
+function detachAllListeners() {
+  syncListeners.forEach(unsub => {
+    try {
+      unsub();
+    } catch {
+      // Ignore cleanup errors
+    }
+  });
+  syncListeners = [];
+}
+
+function handleSyncError(label: string, err: unknown) {
+  if (isQuotaExceededError(err)) {
+    if (!hasLoggedQuotaWarning) {
+      hasLoggedQuotaWarning = true;
+      console.warn(
+        `Firestore quota limit reached (${label}); pausing cloud sync and using local cache until quota resets.`
+      );
+    }
+    detachAllListeners();
+    updateSyncStatus('offline');
+    return;
+  }
+  console.warn(`${label} listener error:`, err);
+}
+
 function stripUndefined<T extends Record<string, any>>(obj: T): T {
   const cleaned: Record<string, any> = {};
   Object.keys(obj).forEach((key) => {
@@ -80,21 +115,29 @@ function stripUndefined<T extends Record<string, any>>(obj: T): T {
 export const FirebaseSync = {
   getStatus: () => currentSyncStatus,
 
-  // Initialize listeners and first seed if Firestore is empty
+  stop: () => {
+    detachAllListeners();
+  },
+
+  // Initialize listeners and seed if Firestore is empty (with quota & duplicate-mount protection)
   init: async (onDataUpdate?: () => void) => {
+    activeDataUpdateCallback = onDataUpdate;
+
+    // Avoid re-subscribing all 10 collections if listeners are already active
+    if (syncListeners.length > 0 && (currentSyncStatus === 'connected' || currentSyncStatus === 'syncing')) {
+      return;
+    }
+
     try {
       updateSyncStatus('syncing');
+      hasLoggedQuotaWarning = false;
 
-      // Check if collections are empty; if so, seed with initial or local data
-      const sekolahSnap = await getDocs(collection(db, COLLECTIONS.SEKOLAH));
-      if (sekolahSnap.empty) {
-        console.log('Firebase collections empty, seeding from initial/local data...');
-        await FirebaseSync.pushAllLocalToFirebase();
-      }
+      // Clear any stale listeners
+      detachAllListeners();
 
-      // Clear existing listeners
-      syncListeners.forEach(unsub => unsub());
-      syncListeners = [];
+      const notify = () => {
+        activeDataUpdateCallback?.();
+      };
 
       // 1. Users
       const unsubUsers = onSnapshot(collection(db, COLLECTIONS.USERS), snapshot => {
@@ -102,18 +145,26 @@ export const FirebaseSync = {
           const users: User[] = [];
           snapshot.forEach(docSnap => users.push(docSnap.data() as User));
           setStoredItem(STORAGE_KEYS.USERS, users);
-          onDataUpdate?.();
+          notify();
         }
-      }, err => console.warn('Users listener error:', err));
+      }, err => handleSyncError('Users', err));
       syncListeners.push(unsubUsers);
 
-      // 2. Sekolah
+      // 2. Sekolah (also handles first-time seeding without an extra getDocs read)
       const unsubSekolah = onSnapshot(collection(db, COLLECTIONS.SEKOLAH), snapshot => {
-        const list: Sekolah[] = [];
-        snapshot.forEach(docSnap => list.push(docSnap.data() as Sekolah));
-        setStoredItem(STORAGE_KEYS.SEKOLAH, list);
-        onDataUpdate?.();
-      }, err => console.warn('Sekolah listener error:', err));
+        if (snapshot.empty && !snapshot.metadata.fromCache && !hasAttemptedAutoSeed) {
+          hasAttemptedAutoSeed = true;
+          console.log('Firebase collections empty, seeding from initial/local data...');
+          void FirebaseSync.pushAllLocalToFirebase();
+          return;
+        }
+        if (!snapshot.empty) {
+          const list: Sekolah[] = [];
+          snapshot.forEach(docSnap => list.push(docSnap.data() as Sekolah));
+          setStoredItem(STORAGE_KEYS.SEKOLAH, list);
+          notify();
+        }
+      }, err => handleSyncError('Sekolah', err));
       syncListeners.push(unsubSekolah);
 
       // 3. Divisi
@@ -121,8 +172,8 @@ export const FirebaseSync = {
         const list: Divisi[] = [];
         snapshot.forEach(docSnap => list.push(docSnap.data() as Divisi));
         setStoredItem(STORAGE_KEYS.DIVISI, list);
-        onDataUpdate?.();
-      }, err => console.warn('Divisi listener error:', err));
+        notify();
+      }, err => handleSyncError('Divisi', err));
       syncListeners.push(unsubDivisi);
 
       // 4. Jadwal
@@ -130,8 +181,8 @@ export const FirebaseSync = {
         const list: JadwalLatihan[] = [];
         snapshot.forEach(docSnap => list.push(docSnap.data() as JadwalLatihan));
         setStoredItem(STORAGE_KEYS.JADWAL, list);
-        onDataUpdate?.();
-      }, err => console.warn('Jadwal listener error:', err));
+        notify();
+      }, err => handleSyncError('Jadwal', err));
       syncListeners.push(unsubJadwal);
 
       // 5. Anggota
@@ -139,8 +190,8 @@ export const FirebaseSync = {
         const list: Anggota[] = [];
         snapshot.forEach(docSnap => list.push(docSnap.data() as Anggota));
         setStoredItem(STORAGE_KEYS.ANGGOTA, list);
-        onDataUpdate?.();
-      }, err => console.warn('Anggota listener error:', err));
+        notify();
+      }, err => handleSyncError('Anggota', err));
       syncListeners.push(unsubAnggota);
 
       // 6. Absen Pelatih
@@ -150,8 +201,8 @@ export const FirebaseSync = {
         // Sort newest first
         list.sort((a, b) => (b.tanggal || '').localeCompare(a.tanggal || ''));
         setStoredItem(STORAGE_KEYS.ABSEN_PELATIH, list);
-        onDataUpdate?.();
-      }, err => console.warn('AbsenPelatih listener error:', err));
+        notify();
+      }, err => handleSyncError('AbsenPelatih', err));
       syncListeners.push(unsubAbsenPelatih);
 
       // 6b. Absen Asisten Pelatih
@@ -160,8 +211,8 @@ export const FirebaseSync = {
         snapshot.forEach(docSnap => list.push(docSnap.data() as AbsenAsistenPelatihItem));
         list.sort((a, b) => (b.tanggal || '').localeCompare(a.tanggal || ''));
         setStoredItem(STORAGE_KEYS.ABSEN_ASISTEN, list);
-        onDataUpdate?.();
-      }, err => console.warn('AbsenAsisten listener error:', err));
+        notify();
+      }, err => handleSyncError('AbsenAsisten', err));
       syncListeners.push(unsubAbsenAsisten);
 
       // 7. Events
@@ -170,8 +221,8 @@ export const FirebaseSync = {
         snapshot.forEach(docSnap => list.push(docSnap.data() as EventLog));
         list.sort((a, b) => (b.tanggal || '').localeCompare(a.tanggal || ''));
         setStoredItem(STORAGE_KEYS.EVENTS, list);
-        onDataUpdate?.();
-      }, err => console.warn('Events listener error:', err));
+        notify();
+      }, err => handleSyncError('Events', err));
       syncListeners.push(unsubEvents);
 
       // 8. Absen Siswa
@@ -179,8 +230,8 @@ export const FirebaseSync = {
         const list: AbsenSiswaEntry[] = [];
         snapshot.forEach(docSnap => list.push(docSnap.data() as AbsenSiswaEntry));
         setStoredItem(STORAGE_KEYS.ABSEN_SISWA, list);
-        onDataUpdate?.();
-      }, err => console.warn('AbsenSiswa listener error:', err));
+        notify();
+      }, err => handleSyncError('AbsenSiswa', err));
       syncListeners.push(unsubAbsenSiswa);
 
       // 9. Settings
@@ -193,15 +244,21 @@ export const FirebaseSync = {
           if (Array.isArray(data.tahunAjaranList)) {
             setStoredItem(STORAGE_KEYS.TAHUN_AJARAN_LIST, data.tahunAjaranList);
           }
-          onDataUpdate?.();
+          notify();
         }
-      }, err => console.warn('Settings listener error:', err));
+      }, err => handleSyncError('Settings', err));
       syncListeners.push(unsubSettings);
 
       updateSyncStatus('connected');
     } catch (error) {
-      console.error('Firebase sync init failed:', error);
-      updateSyncStatus('error');
+      if (isQuotaExceededError(error)) {
+        console.warn('Firestore quota exceeded during init; continuing with local cache.');
+        detachAllListeners();
+        updateSyncStatus('offline');
+      } else {
+        console.warn('Firebase sync init warning:', error);
+        updateSyncStatus('error');
+      }
     }
   },
 
@@ -492,8 +549,13 @@ export const FirebaseSync = {
       console.log('Local data successfully pushed to Firebase Firestore!');
       return true;
     } catch (err) {
-      console.error('Error pushing data to Firebase Firestore:', err);
-      updateSyncStatus('error');
+      if (isQuotaExceededError(err)) {
+        console.warn('Firestore quota exceeded while pushing data; saved locally.');
+        updateSyncStatus('offline');
+      } else {
+        console.warn('Error pushing data to Firebase Firestore:', err);
+        updateSyncStatus('error');
+      }
       return false;
     }
   }

@@ -24,11 +24,11 @@ export const SignaturePad: React.FC<SignaturePadProps> = ({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    // Set line styles
-    ctx.lineWidth = 3;
+    // Set bold, high-contrast line styles for clear printing
+    ctx.lineWidth = 5.5;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    ctx.strokeStyle = '#0F172A';
+    ctx.strokeStyle = '#020617';
 
     if (initialDataUrl) {
       const img = new Image();
@@ -50,17 +50,14 @@ export const SignaturePad: React.FC<SignaturePadProps> = ({
     if (!ctx) return;
 
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    // Draw guide line
-    ctx.save();
-    ctx.strokeStyle = '#E2E8F0';
-    ctx.setLineDash([4, 4]);
-    ctx.beginPath();
-    ctx.moveTo(20, height - 25);
-    ctx.lineTo(width - 20, height - 25);
-    ctx.stroke();
-    ctx.restore();
-
     setHasDrawn(false);
+  };
+
+  const applyInkStyle = (ctx: CanvasRenderingContext2D) => {
+    ctx.lineWidth = 5.5;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#020617';
   };
 
   const startDrawing = (e: React.MouseEvent<HTMLCanvasElement> | React.TouchEvent<HTMLCanvasElement>) => {
@@ -72,12 +69,16 @@ export const SignaturePad: React.FC<SignaturePadProps> = ({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
+    applyInkStyle(ctx);
+
     const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / Math.max(1, rect.width);
+    const scaleY = canvas.height / Math.max(1, rect.height);
     const clientX = 'touches' in e ? e.touches[0].clientX : e.clientX;
     const clientY = 'touches' in e ? e.touches[0].clientY : e.clientY;
 
     ctx.beginPath();
-    ctx.moveTo(clientX - rect.left, clientY - rect.top);
+    ctx.moveTo((clientX - rect.left) * scaleX, (clientY - rect.top) * scaleY);
   };
 
   const draw = (e: React.MouseEvent<HTMLCanvasElement> | React.TouchEvent<HTMLCanvasElement>) => {
@@ -88,11 +89,15 @@ export const SignaturePad: React.FC<SignaturePadProps> = ({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
+    applyInkStyle(ctx);
+
     const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / Math.max(1, rect.width);
+    const scaleY = canvas.height / Math.max(1, rect.height);
     const clientX = 'touches' in e ? e.touches[0].clientX : e.clientX;
     const clientY = 'touches' in e ? e.touches[0].clientY : e.clientY;
 
-    ctx.lineTo(clientX - rect.left, clientY - rect.top);
+    ctx.lineTo((clientX - rect.left) * scaleX, (clientY - rect.top) * scaleY);
     ctx.stroke();
   };
 
@@ -110,6 +115,11 @@ export const SignaturePad: React.FC<SignaturePadProps> = ({
   return (
     <div className="flex flex-col items-center gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
       <div className="relative border border-slate-300 rounded-lg bg-white overflow-hidden shadow-inner cursor-crosshair touch-none">
+        {/* Visual guide line (not drawn onto saved signature PNG) */}
+        <div
+          className="pointer-events-none absolute left-5 right-5 border-b border-dashed border-slate-200"
+          style={{ bottom: '24px' }}
+        />
         <canvas
           ref={canvasRef}
           width={width}
@@ -121,10 +131,10 @@ export const SignaturePad: React.FC<SignaturePadProps> = ({
           onTouchStart={startDrawing}
           onTouchMove={draw}
           onTouchEnd={stopDrawing}
-          className="w-full h-auto"
+          className="relative z-10 w-full h-auto"
         />
         {!hasDrawn && (
-          <div className="absolute inset-0 flex items-center justify-center pointer-events-none text-slate-400 text-xs font-medium">
+          <div className="absolute inset-0 z-20 flex items-center justify-center pointer-events-none text-slate-400 text-xs font-medium">
             Tanda tangan di sini menggunakan jari atau mouse
           </div>
         )}
