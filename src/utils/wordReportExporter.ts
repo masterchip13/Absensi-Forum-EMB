@@ -73,6 +73,7 @@ export interface WordReportExportParams {
   activeEventPhotos: EventLog[];
   documentationItems: AbsenPelatihItem[];
   studentSignatureScale?: number;
+  signatureThicknessPercent?: number;
   getStudentAttendanceStatus: (
     student: Anggota | null,
     kolomIndex: number
@@ -131,7 +132,7 @@ function dataUrlToUint8Array(dataUrl: string): Uint8Array {
   return new TextEncoder().encode(raw);
 }
 
-function createImageResolver() {
+function createImageResolver(signatureThicknessPercent = 100) {
   const cache = new Map<string, Promise<ResolvedImage | null>>();
 
   return (
@@ -141,13 +142,13 @@ function createImageResolver() {
     isSignature = false
   ): Promise<ResolvedImage | null> => {
     if (!src) return Promise.resolve(null);
-    const cacheKey = `${src}::${maxWidth}x${maxHeight}::${isSignature ? 'sig' : 'img'}`;
+    const cacheKey = `${src}::${maxWidth}x${maxHeight}::${isSignature ? `sig-${signatureThicknessPercent}` : 'img'}`;
     const existing = cache.get(cacheKey);
     if (existing) return existing;
 
     const promise = (async (): Promise<ResolvedImage | null> => {
       try {
-        const finalSrc = isSignature ? await enhanceSignatureDataUrl(src) : src;
+        const finalSrc = isSignature ? await enhanceSignatureDataUrl(src, signatureThicknessPercent) : src;
         if (!finalSrc) return null;
 
         const img = new Image();
@@ -324,6 +325,7 @@ export async function exportReportToWord(params: WordReportExportParams): Promis
     activeEventPhotos,
     documentationItems,
     studentSignatureScale = 115,
+    signatureThicknessPercent = 100,
     getStudentAttendanceStatus,
   } = params;
 
@@ -331,7 +333,8 @@ export async function exportReportToWord(params: WordReportExportParams): Promis
   const marginMm = 14;
   const pageWidthMm = isLandscape ? 297 : 210;
   const contentWidthTwips = convertMillimetersToTwip(pageWidthMm - marginMm * 2);
-  const resolveImg = createImageResolver();
+  const sigThickness = Math.max(50, Math.min(200, Math.round(signatureThicknessPercent)));
+  const resolveImg = createImageResolver(sigThickness);
 
   const sigScale = Math.max(0.5, Math.min(1.6, studentSignatureScale / 100));
   const getStudentWordSigBox = (cellWidthTwips: number, baseHeightPx: number) => {
@@ -862,7 +865,7 @@ export async function exportReportToWord(params: WordReportExportParams): Promis
             if (!student) return { img: null as ResolvedImage | null, label: '' };
             const st = getStudentAttendanceStatus(student, col);
             if (!st.isPresent) return { img: null as ResolvedImage | null, label: st.label || '' };
-            const sigSrc = st.customSig || student.signatureUrl || getStudentSignatureDataUrl(student.nama, col);
+            const sigSrc = st.customSig || student.signatureUrl || getStudentSignatureDataUrl(student.nama, col, sigThickness);
             const img = await resolveImg(sigSrc, cigSigBox.w, cigSigBox.h, true);
             return { img, label: '' };
           })
@@ -1013,7 +1016,7 @@ export async function exportReportToWord(params: WordReportExportParams): Promis
           if (student) {
             const st = getStudentAttendanceStatus(student, meetingCol);
             if (st.isPresent) {
-              const sigSrc = st.customSig || student.signatureUrl || getStudentSignatureDataUrl(student.nama, meetingCol);
+              const sigSrc = st.customSig || student.signatureUrl || getStudentSignatureDataUrl(student.nama, meetingCol, sigThickness);
               const sukaBox = getStudentWordSigBox(subCols[2], 19);
               sigImg = await resolveImg(sigSrc, sukaBox.w, sukaBox.h, true);
             } else {
@@ -1426,7 +1429,7 @@ export async function exportReportToWord(params: WordReportExportParams): Promis
             if (!student) return { img: null as ResolvedImage | null, label: '' };
             const st = getStudentAttendanceStatus(student, col);
             if (!st.isPresent) return { img: null as ResolvedImage | null, label: st.label || '' };
-            const sigSrc = st.customSig || student.signatureUrl || getStudentSignatureDataUrl(student.nama, col);
+            const sigSrc = st.customSig || student.signatureUrl || getStudentSignatureDataUrl(student.nama, col, sigThickness);
             const img = await resolveImg(sigSrc, stdSigBox.w, stdSigBox.h, true);
             return { img, label: '' };
           })

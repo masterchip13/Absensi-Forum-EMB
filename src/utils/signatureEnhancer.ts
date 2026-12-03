@@ -8,20 +8,26 @@ const inFlightEnhancements = new Map<string, Promise<string>>();
  * - Applies smooth circular morphological dilation to thicken thin pen strokes
  * - Boosts ink contrast/opacity for crisp print legibility
  */
-export function enhanceSignatureDataUrl(src: string | undefined | null): Promise<string> {
+export function enhanceSignatureDataUrl(
+  src: string | undefined | null,
+  thicknessPercent = 100
+): Promise<string> {
   if (!src) return Promise.resolve('');
 
-  // Keep vector SVGs untouched (already thickened at SVG stroke level)
+  // Keep vector SVGs untouched (handled natively via SVG stroke-width)
   if (src.startsWith('data:image/svg+xml')) {
     return Promise.resolve(src);
   }
 
-  const cached = enhancedSignatureCache.get(src);
+  const pct = Math.max(50, Math.min(200, Math.round(thicknessPercent)));
+  const cacheKey = `${src}::t=${pct}`;
+
+  const cached = enhancedSignatureCache.get(cacheKey);
   if (cached) {
     return Promise.resolve(cached);
   }
 
-  const existingPromise = inFlightEnhancements.get(src);
+  const existingPromise = inFlightEnhancements.get(cacheKey);
   if (existingPromise) {
     return existingPromise;
   }
@@ -105,11 +111,12 @@ export function enhanceSignatureDataUrl(src: string | undefined | null): Promise
           return;
         }
 
-        // Second pass: smooth circular dilation so thin strokes become visibly bold
-        // Radius ~2px at standard signature height (~140-180px), 1px for tiny thumbnails
+        // Second pass: smooth circular dilation controlled by thicknessPercent (50% = original, 100% = standard bold, 200% = extra bold)
         const minSide = Math.min(w, h);
-        const radius = minSide >= 90 ? 2 : 1;
-        const radiusSq = radius * radius + 0.35;
+        const baseRadius = minSide >= 90 ? 2.0 : 1.1;
+        const effRadius = pct <= 55 ? 0 : baseRadius * (pct / 100);
+        const radiusCeil = Math.ceil(effRadius);
+        const alphaBoost = 0.95 + 0.22 * (pct / 100);
 
         const out = ctx.createImageData(w, h);
         const outData = out.data;
@@ -119,37 +126,48 @@ export function enhanceSignatureDataUrl(src: string | undefined | null): Promise
         let maxY = -1;
 
         for (let y = 0; y < h; y++) {
-          const yMin = Math.max(0, y - radius);
-          const yMax = Math.min(h - 1, y + radius);
+          const yMin = Math.max(0, y - radiusCeil);
+          const yMax = Math.min(h - 1, y + radiusCeil);
           for (let x = 0; x < w; x++) {
-            const xMin = Math.max(0, x - radius);
-            const xMax = Math.min(w - 1, x + radius);
-
             let bestScore = 0;
             let bestR = 0;
             let bestG = 0;
             let bestB = 0;
 
-            for (let ny = yMin; ny <= yMax; ny++) {
-              const dy = ny - y;
-              const rowOffset = ny * w;
-              for (let nx = xMin; nx <= xMax; nx++) {
-                const dx = nx - x;
-                const distSq = dx * dx + dy * dy;
-                if (distSq > radiusSq) continue;
+            if (effRadius <= 0) {
+              const p = y * w + x;
+              bestScore = inkStrength[p];
+              bestR = inkR[p];
+              bestG = inkG[p];
+              bestB = inkB[p];
+            } else {
+              const xMin = Math.max(0, x - radiusCeil);
+              const xMax = Math.min(w - 1, x + radiusCeil);
+              const innerCore = Math.max(0, effRadius - 0.65);
 
-                const np = rowOffset + nx;
-                const s = inkStrength[np];
-                if (s <= 0) continue;
+              for (let ny = yMin; ny <= yMax; ny++) {
+                const dy = ny - y;
+                const rowOffset = ny * w;
+                for (let nx = xMin; nx <= xMax; nx++) {
+                  const dx = nx - x;
+                  const dist = Math.sqrt(dx * dx + dy * dy);
+                  if (dist > effRadius + 0.35) continue;
 
-                // Slight falloff on outer edge pixels for smooth anti-aliased boldness
-                const weight = distSq === 0 ? 1 : distSq <= 1 ? 0.96 : 0.85;
-                const score = s * weight;
-                if (score > bestScore) {
-                  bestScore = score;
-                  bestR = inkR[np];
-                  bestG = inkG[np];
-                  bestB = inkB[np];
+                  const np = rowOffset + nx;
+                  const s = inkStrength[np];
+                  if (s <= 0) continue;
+
+                  const falloff =
+                    dist <= innerCore
+                      ? 1
+                      : Math.max(0.28, 1 - (dist - innerCore) / 1.15);
+                  const score = s * falloff;
+                  if (score > bestScore) {
+                    bestScore = score;
+                    bestR = inkR[np];
+                    bestG = inkG[np];
+                    bestB = inkB[np];
+                  }
                 }
               }
             }
@@ -159,7 +177,7 @@ export function enhanceSignatureDataUrl(src: string | undefined | null): Promise
               outData[outIdx] = bestR;
               outData[outIdx + 1] = bestG;
               outData[outIdx + 2] = bestB;
-              outData[outIdx + 3] = Math.min(255, Math.round(Math.min(1, bestScore * 1.15) * 255));
+              outData[outIdx + 3] = Math.min(255, Math.round(Math.min(1, bestScore * alphaBoost) * 255));
               if (x < minX) minX = x;
               if (x > maxX) maxX = x;
               if (y < minY) minY = y;
@@ -196,10 +214,10 @@ export function enhanceSignatureDataUrl(src: string | undefined | null): Promise
         }
 
         const result = resultCanvas.toDataURL('image/png');
-        if (enhancedSignatureCache.size > 250) {
+        if (enhancedSignatureCache.size > 300) {
           enhancedSignatureCache.clear();
         }
-        enhancedSignatureCache.set(src, result);
+        enhancedSignatureCache.set(cacheKey, result);
         resolve(result);
       } catch {
         resolve(src);
@@ -209,15 +227,19 @@ export function enhanceSignatureDataUrl(src: string | undefined | null): Promise
     img.onerror = () => resolve(src);
     img.src = src;
   }).finally(() => {
-    inFlightEnhancements.delete(src);
+    inFlightEnhancements.delete(cacheKey);
   });
 
-  inFlightEnhancements.set(src, promise);
+  inFlightEnhancements.set(cacheKey, promise);
   return promise;
 }
 
-export function getCachedEnhancedSignature(src: string | undefined | null): string {
+export function getCachedEnhancedSignature(
+  src: string | undefined | null,
+  thicknessPercent = 100
+): string {
   if (!src) return '';
   if (src.startsWith('data:image/svg+xml')) return src;
-  return enhancedSignatureCache.get(src) || src;
+  const pct = Math.max(50, Math.min(200, Math.round(thicknessPercent)));
+  return enhancedSignatureCache.get(`${src}::t=${pct}`) || src;
 }

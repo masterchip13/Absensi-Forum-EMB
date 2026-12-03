@@ -138,6 +138,7 @@ export const StudentWetSignature: React.FC<{
   maxWidth?: string;
   height?: string;
   scalePercent?: number;
+  thicknessPercent?: number;
 }> = ({
   studentName,
   columnIndex = 1,
@@ -145,11 +146,15 @@ export const StudentWetSignature: React.FC<{
   className = '',
   maxWidth = '100%',
   height = '26px',
-  scalePercent = 115
+  scalePercent = 115,
+  thicknessPercent = 100
 }) => {
+  const clampedThickness = Math.max(50, Math.min(200, Math.round(thicknessPercent)));
+  const thicknessFactor = clampedThickness / 100;
+
   const hasCustom = !!(customSignatureUrl && customSignatureUrl.startsWith('data:image'));
   const [resolvedCustom, setResolvedCustom] = useState<string>(() =>
-    hasCustom ? getCachedEnhancedSignature(customSignatureUrl) : ''
+    hasCustom ? getCachedEnhancedSignature(customSignatureUrl, clampedThickness) : ''
   );
 
   useEffect(() => {
@@ -158,8 +163,8 @@ export const StudentWetSignature: React.FC<{
       setResolvedCustom('');
       return;
     }
-    setResolvedCustom(getCachedEnhancedSignature(customSignatureUrl));
-    enhanceSignatureDataUrl(customSignatureUrl).then((enhanced) => {
+    setResolvedCustom(getCachedEnhancedSignature(customSignatureUrl, clampedThickness));
+    enhanceSignatureDataUrl(customSignatureUrl, clampedThickness).then((enhanced) => {
       if (!cancelled && enhanced) {
         setResolvedCustom(enhanced);
       }
@@ -167,7 +172,7 @@ export const StudentWetSignature: React.FC<{
     return () => {
       cancelled = true;
     };
-  }, [hasCustom, customSignatureUrl]);
+  }, [hasCustom, customSignatureUrl, clampedThickness]);
 
   // Base fill 88% at 100%, so 115% fills ~100% of the box cleanly and >115% enlarges further
   const clampedPercent = Math.max(50, Math.min(160, scalePercent));
@@ -180,7 +185,7 @@ export const StudentWetSignature: React.FC<{
       <div
         className={`w-full flex items-center justify-center pointer-events-none select-none overflow-hidden ${className}`}
         style={{ height, maxWidth: maxWidth || '100%' }}
-        title={`Tanda Tangan ${studentName} (${clampedPercent}%)`}
+        title={`Tanda Tangan ${studentName} (Ukuran ${clampedPercent}%, Tebal ${clampedThickness}%)`}
       >
         <img
           src={resolvedCustom || customSignatureUrl}
@@ -198,6 +203,9 @@ export const StudentWetSignature: React.FC<{
   }
 
   const { preset, color, rotation } = getStudentSignatureStyle(studentName, columnIndex);
+  const stroke1 = Number((4.6 * thicknessFactor).toFixed(2));
+  const stroke2 = Number((3.5 * thicknessFactor).toFixed(2));
+  const dotRadius = preset.dot ? Number((preset.dot.r * (1.1 + 0.35 * thicknessFactor)).toFixed(2)) : 0;
 
   return (
     <div
@@ -206,7 +214,7 @@ export const StudentWetSignature: React.FC<{
         height,
         maxWidth: maxWidth || '100%'
       }}
-      title={`Tanda Tangan Basah ${studentName} (${clampedPercent}%)`}
+      title={`Tanda Tangan Basah ${studentName} (Ukuran ${clampedPercent}%, Tebal ${clampedThickness}%)`}
     >
       <svg
         viewBox={preset.viewBox}
@@ -223,7 +231,7 @@ export const StudentWetSignature: React.FC<{
           d={preset.path1}
           fill="none"
           stroke={color}
-          strokeWidth="4.6"
+          strokeWidth={stroke1}
           strokeLinecap="round"
           strokeLinejoin="round"
         />
@@ -232,7 +240,7 @@ export const StudentWetSignature: React.FC<{
             d={preset.path2}
             fill="none"
             stroke={color}
-            strokeWidth="3.5"
+            strokeWidth={stroke2}
             strokeLinecap="round"
             strokeLinejoin="round"
           />
@@ -241,7 +249,7 @@ export const StudentWetSignature: React.FC<{
           <circle
             cx={preset.dot.cx}
             cy={preset.dot.cy}
-            r={preset.dot.r * 1.45}
+            r={dotRadius}
             fill={color}
           />
         )}
@@ -253,15 +261,26 @@ export const StudentWetSignature: React.FC<{
 /**
  * Helper to generate bold data URL SVG for exports (Word / Print canvas)
  */
-export function getStudentSignatureDataUrl(studentName: string, columnIndex = 1): string {
+export function getStudentSignatureDataUrl(
+  studentName: string,
+  columnIndex = 1,
+  thicknessPercent = 100
+): string {
   const { preset, color, rotation } = getStudentSignatureStyle(studentName, columnIndex);
-  const dotSvg = preset.dot ? `<circle cx="${preset.dot.cx}" cy="${preset.dot.cy}" r="${preset.dot.r * 1.45}" fill="${color}" />` : '';
-  const path2Svg = preset.path2 ? `<path d="${preset.path2}" fill="none" stroke="${color}" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" />` : '';
+  const thicknessFactor = Math.max(50, Math.min(200, Math.round(thicknessPercent))) / 100;
+  const stroke1 = (4.6 * thicknessFactor).toFixed(2);
+  const stroke2 = (3.5 * thicknessFactor).toFixed(2);
+  const dotSvg = preset.dot
+    ? `<circle cx="${preset.dot.cx}" cy="${preset.dot.cy}" r="${(preset.dot.r * (1.1 + 0.35 * thicknessFactor)).toFixed(2)}" fill="${color}" />`
+    : '';
+  const path2Svg = preset.path2
+    ? `<path d="${preset.path2}" fill="none" stroke="${color}" stroke-width="${stroke2}" stroke-linecap="round" stroke-linejoin="round" />`
+    : '';
 
   const svgString = `
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="${preset.viewBox}" width="148" height="51">
       <g transform="rotate(${rotation} 81 30)">
-        <path d="${preset.path1}" fill="none" stroke="${color}" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="${preset.path1}" fill="none" stroke="${color}" stroke-width="${stroke1}" stroke-linecap="round" stroke-linejoin="round" />
         ${path2Svg}
         ${dotSvg}
       </g>

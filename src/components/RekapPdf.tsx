@@ -14,17 +14,24 @@ import { showToast } from '../utils/uiDialogs';
 import { exportReportToWord } from '../utils/wordReportExporter';
 import { enhanceSignatureDataUrl, getCachedEnhancedSignature } from '../utils/signatureEnhancer';
 
+const SignatureThicknessContext = React.createContext<number>(100);
+
 const SignatureImg: React.FC<{
   src: string;
   alt: string;
   className?: string;
-}> = ({ src, alt, className = '' }) => {
-  const [resolvedSrc, setResolvedSrc] = useState<string>(() => getCachedEnhancedSignature(src));
+  thicknessPercent?: number;
+}> = ({ src, alt, className = '', thicknessPercent }) => {
+  const ctxThickness = React.useContext(SignatureThicknessContext);
+  const effectiveThickness = thicknessPercent ?? ctxThickness;
+  const [resolvedSrc, setResolvedSrc] = useState<string>(() =>
+    getCachedEnhancedSignature(src, effectiveThickness)
+  );
 
   useEffect(() => {
     let cancelled = false;
-    setResolvedSrc(getCachedEnhancedSignature(src));
-    enhanceSignatureDataUrl(src).then((enhanced) => {
+    setResolvedSrc(getCachedEnhancedSignature(src, effectiveThickness));
+    enhanceSignatureDataUrl(src, effectiveThickness).then((enhanced) => {
       if (!cancelled && enhanced) {
         setResolvedSrc(enhanced);
       }
@@ -32,7 +39,7 @@ const SignatureImg: React.FC<{
     return () => {
       cancelled = true;
     };
-  }, [src]);
+  }, [src, effectiveThickness]);
 
   return (
     <img
@@ -85,10 +92,18 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
     const saved = Number(localStorage.getItem('rekap_student_sig_scale'));
     return Number.isFinite(saved) && saved >= 60 && saved <= 150 ? saved : 115;
   });
+  const [signatureThicknessPercent, setSignatureThicknessPercent] = useState<number>(() => {
+    const saved = Number(localStorage.getItem('rekap_sig_thickness_percent'));
+    return Number.isFinite(saved) && saved >= 50 && saved <= 200 ? saved : 100;
+  });
 
   useEffect(() => {
     localStorage.setItem('rekap_student_sig_scale', String(studentSignatureScale));
   }, [studentSignatureScale]);
+
+  useEffect(() => {
+    localStorage.setItem('rekap_sig_thickness_percent', String(signatureThicknessPercent));
+  }, [signatureThicknessPercent]);
 
   useEffect(() => {
     if (selectedSekolahId) {
@@ -493,8 +508,8 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
   const asistenSignatureUrl = useMemo(() => {
     if (customAsistenSig) return customAsistenSig;
     if (detectedAsistenLog?.parafAsistenUrl) return detectedAsistenLog.parafAsistenUrl;
-    return getStudentSignatureDataUrl(asistenName || 'Asisten Pelatih', 77);
-  }, [customAsistenSig, detectedAsistenLog, asistenName]);
+    return getStudentSignatureDataUrl(asistenName || 'Asisten Pelatih', 77, signatureThicknessPercent);
+  }, [customAsistenSig, detectedAsistenLog, asistenName, signatureThicknessPercent]);
 
   // Pre-warm enhanced bold signature cache so print/PDF/image exports have zero delay
   useEffect(() => {
@@ -513,9 +528,9 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
       if (a.sekolahId === filterSekolahId && a.signatureUrl) sigs.add(a.signatureUrl);
     });
     sigs.forEach((sig) => {
-      void enhanceSignatureDataUrl(sig);
+      void enhanceSignatureDataUrl(sig, signatureThicknessPercent);
     });
-  }, [coachSignatureUrl, coach2SignatureUrl, asistenSignatureUrl, schoolAbsenPelatih, schoolAnggota, absenSiswaList, filterSekolahId]);
+  }, [coachSignatureUrl, coach2SignatureUrl, asistenSignatureUrl, schoolAbsenPelatih, schoolAnggota, absenSiswaList, filterSekolahId, signatureThicknessPercent]);
 
   const timesNewRomanFont = {
     fontFamily: '"Times New Roman", Times, "Liberation Serif", serif'
@@ -944,6 +959,7 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
         activeEventPhotos,
         documentationItems,
         studentSignatureScale,
+        signatureThicknessPercent,
         getStudentAttendanceStatus,
       });
     } catch (err) {
@@ -1373,10 +1389,11 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
           )}
         </div>
 
-        {/* Ukuran Persentase Tanda Tangan Anggota agar pas di kotak */}
-        <div className="pt-3 border-t border-slate-100">
-          <div className="bg-slate-50 p-3 rounded-2xl border border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-            <div className="flex items-start sm:items-center gap-2.5">
+        {/* Ukuran & Ketebalan Persentase Tanda Tangan */}
+        <div className="pt-3 border-t border-slate-100 grid grid-cols-1 xl:grid-cols-2 gap-3">
+          {/* Ukuran Persentase Tanda Tangan Anggota agar pas di kotak */}
+          <div className="bg-slate-50 p-3 rounded-2xl border border-slate-200 flex flex-col justify-between gap-2.5">
+            <div className="flex items-start gap-2.5">
               <div className="p-2 rounded-xl bg-blue-100 text-blue-700 shrink-0">
                 <PenTool className="w-4 h-4" />
               </div>
@@ -1390,12 +1407,12 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
                   </span>
                 </div>
                 <p className="text-[10.5px] text-slate-500 mt-0.5">
-                  Perbesar atau perkecil persentase agar tanda tangan anggota pas &amp; tegas memenuhi kotak pada PDF, Gambar, dan Word.
+                  Perbesar atau perkecil agar tanda tangan anggota pas memenuhi kotak.
                 </p>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 shadow-2xs">
                 <button
                   type="button"
@@ -1412,7 +1429,7 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
                   step={5}
                   value={studentSignatureScale}
                   onChange={(e) => setStudentSignatureScale(Number(e.target.value))}
-                  className="w-28 sm:w-36 accent-blue-600 cursor-pointer"
+                  className="w-24 sm:w-32 accent-blue-600 cursor-pointer"
                   aria-label="Persentase ukuran tanda tangan anggota"
                 />
                 <button
@@ -1434,6 +1451,76 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
                     className={`px-2 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
                       studentSignatureScale === pct
                         ? 'bg-blue-600 text-white shadow-2xs'
+                        : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    {pct}%
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Ketebalan Tanda Tangan by Persentase */}
+          <div className="bg-slate-50 p-3 rounded-2xl border border-slate-200 flex flex-col justify-between gap-2.5">
+            <div className="flex items-start gap-2.5">
+              <div className="p-2 rounded-xl bg-indigo-100 text-indigo-700 shrink-0">
+                <PenTool className="w-4 h-4" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-bold text-slate-800">
+                    Ketebalan Tanda Tangan (Pelatih &amp; Anggota):
+                  </span>
+                  <span className="text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-indigo-600 text-white tabular-nums">
+                    {signatureThicknessPercent}%
+                  </span>
+                </div>
+                <p className="text-[10.5px] text-slate-500 mt-0.5">
+                  Atur ketebalan garis tinta (50% tipis – 200% sangat tebal) untuk cetak PDF, Gambar, &amp; Word.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 shadow-2xs">
+                <button
+                  type="button"
+                  onClick={() => setSignatureThicknessPercent(prev => Math.max(50, prev - 5))}
+                  className="w-6 h-6 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center justify-center transition cursor-pointer"
+                  title="Kurangi ketebalan 5%"
+                >
+                  −
+                </button>
+                <input
+                  type="range"
+                  min={50}
+                  max={200}
+                  step={5}
+                  value={signatureThicknessPercent}
+                  onChange={(e) => setSignatureThicknessPercent(Number(e.target.value))}
+                  className="w-24 sm:w-32 accent-indigo-600 cursor-pointer"
+                  aria-label="Persentase ketebalan tanda tangan"
+                />
+                <button
+                  type="button"
+                  onClick={() => setSignatureThicknessPercent(prev => Math.min(200, prev + 5))}
+                  className="w-6 h-6 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center justify-center transition cursor-pointer"
+                  title="Tambah ketebalan 5%"
+                >
+                  +
+                </button>
+              </div>
+
+              <div className="flex items-center gap-1 flex-wrap">
+                {[60, 80, 100, 130, 160, 200].map((pct) => (
+                  <button
+                    key={pct}
+                    type="button"
+                    onClick={() => setSignatureThicknessPercent(pct)}
+                    className={`px-2 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                      signatureThicknessPercent === pct
+                        ? 'bg-indigo-600 text-white shadow-2xs'
                         : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
                     }`}
                   >
@@ -1546,6 +1633,7 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
           }
         `}} />
 
+        <SignatureThicknessContext.Provider value={signatureThicknessPercent}>
         <div id="printable-pdf-area" ref={pdfContainerRef} className={`space-y-8 w-full ${orientasiKertas === 'landscape' ? 'max-w-[297mm]' : 'max-w-[210mm]'}`}>
 
           {/* =========================================================================
@@ -1812,6 +1900,7 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
                                           height="26px"
                                           maxWidth="100%"
                                           scalePercent={studentSignatureScale}
+                                          thicknessPercent={signatureThicknessPercent}
                                         />
                                       ) : (
                                         <span className="font-bold text-black text-[9px]">{status?.label || ''}</span>
@@ -2122,6 +2211,7 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
                                             height="23px"
                                             maxWidth="100%"
                                             scalePercent={studentSignatureScale}
+                                            thicknessPercent={signatureThicknessPercent}
                                           />
                                         ) : (
                                           <span className="font-normal text-[8.5px]">{status?.label || ''}</span>
@@ -2163,6 +2253,7 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
                                             height="23px"
                                             maxWidth="100%"
                                             scalePercent={studentSignatureScale}
+                                            thicknessPercent={signatureThicknessPercent}
                                           />
                                         ) : (
                                           <span className="font-normal text-[8.5px]">{status?.label || ''}</span>
@@ -2631,6 +2722,7 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
                                           height="26px"
                                           maxWidth="100%"
                                           scalePercent={studentSignatureScale}
+                                          thicknessPercent={signatureThicknessPercent}
                                         />
                                       ) : (
                                         <span className="font-bold text-slate-700 text-[9px]">{status?.label || ''}</span>
@@ -2796,6 +2888,7 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
           )}
 
         </div>
+        </SignatureThicknessContext.Provider>
       </div>
 
       {/* Assistant Signature Drawing Modal */}
