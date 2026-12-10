@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { User, Sekolah, Divisi, Anggota, JadwalLatihan, AbsenPelatihItem, AbsenAsistenPelatihItem, AbsenSiswaEntry, EventLog, isSchoolCoach } from './types';
+import { User, Sekolah, Divisi, Anggota, JadwalLatihan, AbsenPelatihItem, AbsenAsistenPelatihItem, AbsenSiswaEntry, EventLog, isSchoolCoach, isSchoolPembina } from './types';
 import { StorageService } from './data/storage';
 import { FirebaseSync, SyncStatus, onSyncStatusChange } from './data/firebaseSync';
 import { Navbar } from './components/Navbar';
@@ -7,6 +7,7 @@ import { LoginView } from './components/LoginModal';
 import { AdminDashboard } from './components/AdminDashboard';
 import { PelatihDashboard } from './components/PelatihDashboard';
 import { AsistenPelatihDashboard } from './components/AsistenPelatihDashboard';
+import { PembinaDashboard } from './components/PembinaDashboard';
 import { QrScannerModal } from './components/QrScannerModal';
 import { TahunAjaranModal } from './components/TahunAjaranModal';
 import { OfflineBanner } from './components/OfflineBanner';
@@ -45,12 +46,15 @@ export default function App() {
     const sekolah = StorageService.getSekolah();
     setSekolahList(sekolah);
 
-    const visibleSekolah = user && user.role === 'pelatih'
-      ? sekolah.filter(s => isSchoolCoach(s, user.id))
-      : sekolah;
+    const visibleSekolah =
+      user && user.role === 'pelatih'
+        ? sekolah.filter(s => isSchoolCoach(s, user.id))
+        : user && user.role === 'pembina'
+        ? sekolah.filter(s => isSchoolPembina(s, user.id))
+        : sekolah;
 
     const selectedSch = StorageService.getSelectedSekolahId();
-    if (user && user.role === 'pelatih') {
+    if (user && (user.role === 'pelatih' || user.role === 'pembina')) {
       const isValid = visibleSekolah.some(s => s.id === selectedSch);
       if (!isValid && visibleSekolah.length > 0) {
         setSelectedSekolahId(visibleSekolah[0].id);
@@ -93,6 +97,10 @@ export default function App() {
   };
 
   const handleSelectTahunAjaran = (tahun: string) => {
+    if (currentUser?.role === 'pembina') {
+      setActiveTahunAjaran(tahun);
+      return;
+    }
     StorageService.setActiveTahunAjaran(tahun);
     loadAllData();
   };
@@ -142,10 +150,13 @@ export default function App() {
     );
   }
 
-  // Filter school list based on user role: pelatih sees schools where they are lead or collaborator
-  const displayedSekolahList = currentUser.role === 'pelatih'
-    ? sekolahList.filter(s => isSchoolCoach(s, currentUser.id))
-    : sekolahList;
+  // Filter school list based on user role: pelatih & pembina only see schools assigned by Admin
+  const displayedSekolahList =
+    currentUser.role === 'pelatih'
+      ? sekolahList.filter(s => isSchoolCoach(s, currentUser.id))
+      : currentUser.role === 'pembina'
+      ? sekolahList.filter(s => isSchoolPembina(s, currentUser.id))
+      : sekolahList;
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 font-sans flex flex-col">
@@ -163,14 +174,20 @@ export default function App() {
         activeTahunAjaran={activeTahunAjaran}
         tahunAjaranList={tahunAjaranList}
         onSelectTahunAjaran={handleSelectTahunAjaran}
-        onOpenManageTahunAjaran={() => setIsTahunAjaranModalOpen(true)}
+        onOpenManageTahunAjaran={
+          currentUser.role === 'pembina' ? undefined : () => setIsTahunAjaranModalOpen(true)
+        }
         onOpenQrScanner={handleOpenQrScanner}
         onLogout={handleLogout}
         syncStatus={syncStatus}
-        onManualSync={async () => {
-          await FirebaseSync.pushAllLocalToFirebase();
-          loadAllData();
-        }}
+        onManualSync={
+          currentUser.role === 'pembina'
+            ? undefined
+            : async () => {
+                await FirebaseSync.pushAllLocalToFirebase();
+                loadAllData();
+              }
+        }
       />
 
       {/* Main Content Area */}
@@ -196,6 +213,23 @@ export default function App() {
             absenAsistenList={absenAsistenList}
             activeTahunAjaran={activeTahunAjaran}
             onDataChanged={loadAllData}
+          />
+        ) : currentUser.role === 'pembina' ? (
+          <PembinaDashboard
+            currentUser={currentUser}
+            sekolahList={displayedSekolahList}
+            selectedSekolahId={selectedSekolahId}
+            onSelectSekolah={handleSelectSekolah}
+            onDataChanged={loadAllData}
+            usersList={usersList}
+            divisiList={divisiList}
+            jadwalList={jadwalList}
+            anggotaList={anggotaList}
+            absenPelatihList={absenPelatihList}
+            absenAsistenList={absenAsistenList}
+            absenSiswaList={absenSiswaList}
+            eventsList={eventsList}
+            activeTahunAjaran={activeTahunAjaran}
           />
         ) : (
           <PelatihDashboard

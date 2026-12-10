@@ -32,13 +32,21 @@ export const SekolahManager: React.FC<SekolahManagerProps> = ({
   const [alamat, setAlamat] = useState('');
   const [assignedPelatihId, setAssignedPelatihId] = useState(currentPelatihId);
   const [collaboratingCoachIds, setCollaboratingCoachIds] = useState<string[]>([]);
+  const [assignedPembinaIds, setAssignedPembinaIds] = useState<string[]>([]);
 
-  // Available coaches for assignment
+  // Available coaches & pembina for assignment
   const coachOptions = usersList.filter(u => u.role === 'pelatih');
+  const pembinaOptions = usersList.filter(u => u.role === 'pembina');
 
   const handleToggleCollaborator = (coachId: string) => {
     setCollaboratingCoachIds(prev =>
       prev.includes(coachId) ? prev.filter(id => id !== coachId) : [...prev, coachId]
+    );
+  };
+
+  const handleTogglePembina = (pembinaId: string) => {
+    setAssignedPembinaIds(prev =>
+      prev.includes(pembinaId) ? prev.filter(id => id !== pembinaId) : [...prev, pembinaId]
     );
   };
 
@@ -52,6 +60,7 @@ export const SekolahManager: React.FC<SekolahManagerProps> = ({
     const defaultLead = coachOptions.length > 0 ? coachOptions[0].id : currentPelatihId;
     setAssignedPelatihId(defaultLead);
     setCollaboratingCoachIds([]);
+    setAssignedPembinaIds([]);
     setIsModalOpen(true);
   };
 
@@ -66,6 +75,7 @@ export const SekolahManager: React.FC<SekolahManagerProps> = ({
     setAssignedPelatihId(lead);
     const allAssigned = s.pelatihIds && s.pelatihIds.length > 0 ? s.pelatihIds : [lead];
     setCollaboratingCoachIds(allAssigned.filter(id => id !== lead));
+    setAssignedPembinaIds(Array.isArray(s.pembinaIds) ? s.pembinaIds : []);
     setIsModalOpen(true);
   };
 
@@ -75,11 +85,16 @@ export const SekolahManager: React.FC<SekolahManagerProps> = ({
 
     const finalLeadId = isAdmin ? (assignedPelatihId || currentPelatihId) : currentPelatihId;
     const finalCoachIds = Array.from(new Set([finalLeadId, ...collaboratingCoachIds]));
+    const existingSchool = editingId ? sekolahList.find(s => s.id === editingId) : undefined;
+    const finalPembinaIds = isAdmin
+      ? Array.from(new Set(assignedPembinaIds))
+      : existingSchool?.pembinaIds || [];
 
     const newSekolah: Sekolah = {
       id: editingId || `sch-${Date.now()}`,
       pelatihId: finalLeadId,
       pelatihIds: finalCoachIds,
+      pembinaIds: finalPembinaIds,
       namaSekolah,
       kepalaSekolah,
       nipKepalaSekolah,
@@ -214,6 +229,29 @@ export const SekolahManager: React.FC<SekolahManagerProps> = ({
                       )}
                     </div>
                   </div>
+
+                  {/* Assigned Pembina List */}
+                  {(() => {
+                    const pembinas = usersList.filter(u => u.role === 'pembina' && Array.isArray(s.pembinaIds) && s.pembinaIds.includes(u.id));
+                    return (
+                      <div className="mb-2.5 p-2 bg-violet-50/70 border border-violet-100 rounded-xl space-y-1">
+                        <span className="text-[10px] font-bold text-violet-700 uppercase tracking-wider block">
+                          Pembina Ditugaskan ({pembinas.length})
+                        </span>
+                        {pembinas.length > 0 ? (
+                          <div className="space-y-0.5">
+                            {pembinas.map(p => (
+                              <div key={p.id} className="text-xs font-semibold text-violet-950 truncate">
+                                {p.name}
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="text-[11px] text-slate-400 italic block">Belum ada pembina ditugaskan</span>
+                        )}
+                      </div>
+                    );
+                  })()}
 
                   <div className="space-y-1.5 text-xs text-slate-600">
                     <div className="flex items-center gap-1.5">
@@ -360,6 +398,57 @@ export const SekolahManager: React.FC<SekolahManagerProps> = ({
                         );
                       })}
                   </div>
+                </div>
+              )}
+
+              {/* Pembina Assignment Selector for Admin */}
+              {isAdmin && (
+                <div className="p-3 bg-violet-50/70 border border-violet-200 rounded-xl space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-bold text-violet-900">
+                      Pembina Ekstrakurikuler Ditugaskan
+                    </label>
+                    <span className="text-[10px] font-bold text-violet-700 bg-violet-100 px-2 py-0.5 rounded-full border border-violet-200">
+                      {assignedPembinaIds.length} Pembina
+                    </span>
+                  </div>
+                  {pembinaOptions.length === 0 ? (
+                    <p className="text-[11px] text-violet-800">
+                      Belum ada akun Pembina. Tambahkan akun Pembina terlebih dahulu melalui menu Akun User Admin.
+                    </p>
+                  ) : (
+                    <>
+                      <p className="text-[10px] text-violet-800 leading-relaxed">
+                        Centang Pembina yang ditugaskan untuk memantau rekap kehadiran sekolah ini dan menandatangani dokumen nilai.
+                      </p>
+                      <div className="space-y-1.5 pt-1 max-h-36 overflow-y-auto">
+                        {pembinaOptions.map(p => {
+                          const isChecked = assignedPembinaIds.includes(p.id);
+                          return (
+                            <label
+                              key={p.id}
+                              className={`flex items-center justify-between p-2 rounded-lg border text-xs cursor-pointer transition ${
+                                isChecked
+                                  ? 'bg-violet-100/80 border-violet-300 text-violet-950 font-bold'
+                                  : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                              }`}
+                            >
+                              <div className="flex items-center gap-2">
+                                <input
+                                  type="checkbox"
+                                  checked={isChecked}
+                                  onChange={() => handleTogglePembina(p.id)}
+                                  className="rounded text-violet-600 focus:ring-violet-500 w-4 h-4 cursor-pointer"
+                                />
+                                <span>{p.name}</span>
+                              </div>
+                              <span className="text-[10px] font-mono text-slate-500">@{p.username}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </>
+                  )}
                 </div>
               )}
 

@@ -13,6 +13,7 @@ interface EventManagerProps {
   currentUser?: User;
   onDataChanged: () => void;
   activeTahunAjaran?: string;
+  readOnly?: boolean;
 }
 
 export const EventManager: React.FC<EventManagerProps> = ({
@@ -22,7 +23,8 @@ export const EventManager: React.FC<EventManagerProps> = ({
   eventsList,
   currentUser,
   onDataChanged,
-  activeTahunAjaran = '2024/2025'
+  activeTahunAjaran = '2024/2025',
+  readOnly = false
 }) => {
   const [filterSekolahId, setFilterSekolahId] = useState<string>(selectedSekolahId || 'ALL');
   const [searchTerm, setSearchTerm] = useState('');
@@ -177,14 +179,16 @@ export const EventManager: React.FC<EventManagerProps> = ({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={openAddModal}
-          className="flex items-center justify-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs px-4 py-2.5 rounded-xl transition cursor-pointer whitespace-nowrap"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Tambah Laporan Event</span>
-        </button>
+        {!readOnly && (
+          <button
+            type="button"
+            onClick={openAddModal}
+            className="flex items-center justify-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs px-4 py-2.5 rounded-xl transition cursor-pointer whitespace-nowrap"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Tambah Laporan Event</span>
+          </button>
+        )}
       </div>
 
       {/* Filter and Search Bar */}
@@ -240,17 +244,21 @@ export const EventManager: React.FC<EventManagerProps> = ({
           <Calendar className="w-12 h-12 text-slate-300 mx-auto mb-3" />
           <h3 className="font-bold text-slate-800 text-sm">Belum Ada Laporan Event / Kegiatan</h3>
           <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
-            {filterSekolahId !== 'ALL'
+            {readOnly
+              ? 'Belum ada laporan event atau kegiatan yang tercatat untuk sekolah yang dipilih.'
+              : filterSekolahId !== 'ALL'
               ? 'Belum ada kegiatan/lomba yang dicatat untuk sekolah ini. Klik tombol Tambah Laporan Event untuk menambahkan.'
               : 'Belum ada data event yang terdaftar. Mulai catat laporan event marching band sekarang.'}
           </p>
-          <button
-            onClick={openAddModal}
-            className="mt-4 inline-flex items-center gap-2 bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs px-4 py-2.5 rounded-xl shadow-xs transition"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Tambah Event Baru</span>
-          </button>
+          {!readOnly && (
+            <button
+              onClick={openAddModal}
+              className="mt-4 inline-flex items-center gap-2 bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs px-4 py-2.5 rounded-xl shadow-xs transition"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Tambah Event Baru</span>
+            </button>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -319,23 +327,25 @@ export const EventManager: React.FC<EventManagerProps> = ({
                     Oleh: {evt.createdByName || 'Pelatih'}
                   </span>
 
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      onClick={() => openEditModal(evt)}
-                      className="p-1.5 text-blue-600 hover:bg-blue-100 rounded-lg transition"
-                      title="Edit Laporan"
-                    >
-                      <Edit3 className="w-4 h-4" />
-                    </button>
+                  {!readOnly && (
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        onClick={() => openEditModal(evt)}
+                        className="p-1.5 text-blue-600 hover:bg-blue-100 rounded-lg transition"
+                        title="Edit Laporan"
+                      >
+                        <Edit3 className="w-4 h-4" />
+                      </button>
 
-                    <button
-                      onClick={() => handleDeleteEvent(evt.id, evt.namaEvent)}
-                      className="p-1.5 text-red-600 hover:bg-red-100 rounded-lg transition"
-                      title="Hapus Laporan"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
+                      <button
+                        onClick={() => handleDeleteEvent(evt.id, evt.namaEvent)}
+                        className="p-1.5 text-red-600 hover:bg-red-100 rounded-lg transition"
+                        title="Hapus Laporan"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
             );
@@ -344,7 +354,7 @@ export const EventManager: React.FC<EventManagerProps> = ({
       )}
 
       {/* MODAL: Tambah / Edit Event */}
-      {isModalOpen && (
+      {!readOnly && isModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
           <div className="bg-white rounded-2xl w-full max-w-lg shadow-2xl border border-slate-200 overflow-hidden my-8">
             {/* Modal Header */}

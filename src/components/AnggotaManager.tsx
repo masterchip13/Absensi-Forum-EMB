@@ -33,6 +33,7 @@ interface AnggotaManagerProps {
   anggotaList: Anggota[];
   onDataChanged: () => void;
   onOpenScannerForStudent?: (student: Anggota) => void;
+  readOnly?: boolean;
 }
 
 export const AnggotaManager: React.FC<AnggotaManagerProps> = ({
@@ -41,7 +42,8 @@ export const AnggotaManager: React.FC<AnggotaManagerProps> = ({
   sekolahList,
   divisiList,
   anggotaList,
-  onDataChanged
+  onDataChanged,
+  readOnly = false
 }) => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
@@ -231,45 +233,49 @@ export const AnggotaManager: React.FC<AnggotaManagerProps> = ({
             <Users className="w-5 h-5" />
           </div>
           <div>
-            <h2 className="font-extrabold text-slate-900 text-base">Input & Data Anggota</h2>
+            <h2 className="font-extrabold text-slate-900 text-base">
+              {readOnly ? 'Daftar Anggota Ekstrakurikuler' : 'Input & Data Anggota'}
+            </h2>
             <p className="text-xs text-slate-500">
               {activeSchool?.namaSekolah || 'Sekolah'} • {currentSchoolMembers.length} Anggota Terdaftar
             </p>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            onClick={handleBatchFormatKelas}
-            className="flex items-center gap-1.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-xs px-3.5 py-2 rounded-xl shadow-xs transition cursor-pointer"
-            title="Otomatis konversi semua kelas yang bertuliskan huruf (VII A, 8B, dsb) menjadi format angka bergaris strip (7-1, 8-2)"
-          >
-            <Wand2 className="w-4 h-4 text-slate-950" />
-            <span>Format Kelas (Huruf → Angka Strip)</span>
-          </button>
-          <button
-            onClick={() => setIsBatchQrModalOpen(true)}
-            className="flex items-center gap-1.5 bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs px-3.5 py-2 rounded-xl shadow-xs transition cursor-pointer"
-            title="Cetak Semua / Banyak QR Code Anggota dalam Satu File PDF"
-          >
-            <Printer className="w-4 h-4" />
-            <span>Cetak Banyak QR (PDF)</span>
-          </button>
-          <button
-            onClick={() => setIsImportModalOpen(true)}
-            className="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-3.5 py-2 rounded-xl shadow-xs transition cursor-pointer"
-          >
-            <FileSpreadsheet className="w-4 h-4" />
-            <span>Import Excel</span>
-          </button>
-          <button
-            onClick={openAdd}
-            className="flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs px-3.5 py-2 rounded-xl shadow-xs transition cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Tambah Anggota</span>
-          </button>
-        </div>
+        {!readOnly && (
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={handleBatchFormatKelas}
+              className="flex items-center gap-1.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-xs px-3.5 py-2 rounded-xl shadow-xs transition cursor-pointer"
+              title="Otomatis konversi semua kelas yang bertuliskan huruf (VII A, 8B, dsb) menjadi format angka bergaris strip (7-1, 8-2)"
+            >
+              <Wand2 className="w-4 h-4 text-slate-950" />
+              <span>Format Kelas (Huruf → Angka Strip)</span>
+            </button>
+            <button
+              onClick={() => setIsBatchQrModalOpen(true)}
+              className="flex items-center gap-1.5 bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs px-3.5 py-2 rounded-xl shadow-xs transition cursor-pointer"
+              title="Cetak Semua / Banyak QR Code Anggota dalam Satu File PDF"
+            >
+              <Printer className="w-4 h-4" />
+              <span>Cetak Banyak QR (PDF)</span>
+            </button>
+            <button
+              onClick={() => setIsImportModalOpen(true)}
+              className="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-3.5 py-2 rounded-xl shadow-xs transition cursor-pointer"
+            >
+              <FileSpreadsheet className="w-4 h-4" />
+              <span>Import Excel</span>
+            </button>
+            <button
+              onClick={openAdd}
+              className="flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs px-3.5 py-2 rounded-xl shadow-xs transition cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Tambah Anggota</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {/* KPI Overview Strip */}
@@ -390,12 +396,14 @@ export const AnggotaManager: React.FC<AnggotaManagerProps> = ({
           <p className="text-[11px] text-slate-400 max-w-xs mx-auto mb-3">
             Coba ubah kata kunci pencarian atau pilih filter divisi lain.
           </p>
-          <button
-            onClick={openAdd}
-            className="text-xs font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 px-3.5 py-2 rounded-xl transition cursor-pointer"
-          >
-            + Tambah Anggota Baru
-          </button>
+          {!readOnly && (
+            <button
+              onClick={openAdd}
+              className="text-xs font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 px-3.5 py-2 rounded-xl transition cursor-pointer"
+            >
+              + Tambah Anggota Baru
+            </button>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -455,22 +463,24 @@ export const AnggotaManager: React.FC<AnggotaManagerProps> = ({
                   <span>Lihat Kartu & QR</span>
                 </button>
 
-                <div className="flex items-center gap-1">
-                  <button
-                    onClick={() => openEdit(student)}
-                    className="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition cursor-pointer"
-                    title="Edit Data"
-                  >
-                    <Edit2 className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    onClick={() => handleDelete(student.id)}
-                    className="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer"
-                    title="Hapus Data"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
+                {!readOnly && (
+                  <div className="flex items-center gap-1">
+                    <button
+                      onClick={() => openEdit(student)}
+                      className="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition cursor-pointer"
+                      title="Edit Data"
+                    >
+                      <Edit2 className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      onClick={() => handleDelete(student.id)}
+                      className="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer"
+                      title="Hapus Data"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           ))}
@@ -478,7 +488,7 @@ export const AnggotaManager: React.FC<AnggotaManagerProps> = ({
       )}
 
       {/* Modal Add/Edit Student */}
-      {isModalOpen && (
+      {!readOnly && isModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in overflow-y-auto">
           <div className="bg-white w-full max-w-md rounded-2xl shadow-xl overflow-hidden border border-slate-200 my-8">
             <div className="bg-slate-900 text-white p-4 flex items-center justify-between">
@@ -689,17 +699,19 @@ export const AnggotaManager: React.FC<AnggotaManagerProps> = ({
                         <img src={selectedStudentQr.signatureUrl} alt="TTD" className="h-full object-contain" />
                       </div>
                     )}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const target = selectedStudentQr;
-                        setSelectedStudentQr(null);
-                        openEdit(target);
-                      }}
-                      className="text-[11px] font-bold text-blue-700 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 px-2.5 py-1 rounded-lg border border-blue-200 transition cursor-pointer"
-                    >
-                      ✏️ Edit Data / TTD
-                    </button>
+                    {!readOnly && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const target = selectedStudentQr;
+                          setSelectedStudentQr(null);
+                          openEdit(target);
+                        }}
+                        className="text-[11px] font-bold text-blue-700 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 px-2.5 py-1 rounded-lg border border-blue-200 transition cursor-pointer"
+                      >
+                        ✏️ Edit Data / TTD
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>
@@ -709,24 +721,28 @@ export const AnggotaManager: React.FC<AnggotaManagerProps> = ({
       )}
 
       {/* Import Excel Modal */}
-      <ImportExcelModal
-        isOpen={isImportModalOpen}
-        onClose={() => setIsImportModalOpen(false)}
-        currentPelatihId={currentPelatihId}
-        selectedSekolahId={selectedSekolahId}
-        sekolahList={sekolahList}
-        divisiList={divisiList}
-        onDataImported={onDataChanged}
-      />
+      {!readOnly && (
+        <ImportExcelModal
+          isOpen={isImportModalOpen}
+          onClose={() => setIsImportModalOpen(false)}
+          currentPelatihId={currentPelatihId}
+          selectedSekolahId={selectedSekolahId}
+          sekolahList={sekolahList}
+          divisiList={divisiList}
+          onDataImported={onDataChanged}
+        />
+      )}
 
       {/* Batch QR Print Modal */}
-      <BatchQrPrintModal
-        isOpen={isBatchQrModalOpen}
-        onClose={() => setIsBatchQrModalOpen(false)}
-        anggotaList={anggotaList}
-        sekolahList={sekolahList}
-        selectedSekolahId={selectedSekolahId}
-      />
+      {!readOnly && (
+        <BatchQrPrintModal
+          isOpen={isBatchQrModalOpen}
+          onClose={() => setIsBatchQrModalOpen(false)}
+          anggotaList={anggotaList}
+          sekolahList={sekolahList}
+          selectedSekolahId={selectedSekolahId}
+        />
+      )}
     </div>
   );
 };

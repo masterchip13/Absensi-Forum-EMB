@@ -1,9 +1,10 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import * as XLSX from 'xlsx';
-import { Sekolah, Anggota, AbsenSiswaEntry, AbsenPelatihItem, User, isSchoolCoach, getSchoolCoachIds } from '../types';
+import { Sekolah, Anggota, AbsenSiswaEntry, AbsenPelatihItem, User, PembinaSignatureRecord, isSchoolCoach, isSchoolPembina, getSchoolCoachIds } from '../types';
 import { StorageService } from '../data/storage';
 import { formatNamaKapital, formatKelasAngka } from '../utils/nameFormatter';
 import { showToast } from '../utils/uiDialogs';
+import { enhanceSignatureDataUrl, getCachedEnhancedSignature } from '../utils/signatureEnhancer';
 import {
   Award,
   Download,
@@ -20,7 +21,9 @@ import {
   X,
   Stamp,
   FileText,
-  Users
+  Users,
+  ShieldCheck,
+  Trash2
 } from 'lucide-react';
 import html2canvas from 'html2canvas-pro';
 import jsPDF from 'jspdf';
@@ -33,6 +36,9 @@ interface PenilaianAnggotaProps {
   absenSiswaList: AbsenSiswaEntry[];
   absenPelatihList?: AbsenPelatihItem[];
   usersList?: User[];
+  isPembina?: boolean;
+  currentUser?: User;
+  onDataChanged?: () => void;
 }
 
 export type SemesterType = 'Ganjil' | 'Genap';
@@ -53,10 +59,45 @@ interface StudentGradeRow {
    AUTHENTIC WET-INK (TANDA TANGAN BASAH) SVG COMPONENTS
    ========================================================================= */
 
-// Realistic Wet-Ink Signature for Kepala Sekolah (Dark Royal Blue Pen Ink)
-const TandaTanganBasahKepalaSekolah: React.FC = () => {
+const EnhancedSigImg: React.FC<{
+  src: string;
+  alt: string;
+  thicknessPercent?: number;
+  className?: string;
+  style?: React.CSSProperties;
+}> = ({ src, alt, thicknessPercent = 100, className = '', style }) => {
+  const [resolvedSrc, setResolvedSrc] = useState<string>(() =>
+    getCachedEnhancedSignature(src, thicknessPercent)
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    setResolvedSrc(getCachedEnhancedSignature(src, thicknessPercent));
+    enhanceSignatureDataUrl(src, thicknessPercent).then((enhanced) => {
+      if (!cancelled && enhanced) {
+        setResolvedSrc(enhanced);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [src, thicknessPercent]);
+
   return (
-    <div className="relative w-44 h-16 flex items-center justify-center pointer-events-none select-none">
+    <img
+      src={resolvedSrc || src}
+      alt={alt}
+      className={className}
+      style={style}
+    />
+  );
+};
+
+// Realistic Wet-Ink Signature for Kepala Sekolah (Dark Royal Blue Pen Ink)
+const TandaTanganBasahKepalaSekolah: React.FC<{ thicknessPercent?: number }> = ({ thicknessPercent = 100 }) => {
+  const k = Math.max(0.5, Math.min(2.0, thicknessPercent / 100));
+  return (
+    <div className="relative w-40 h-16 flex items-center justify-center pointer-events-none select-none">
       <svg
         viewBox="0 0 240 90"
         className="w-full h-full max-h-16 transform -rotate-1"
@@ -66,7 +107,7 @@ const TandaTanganBasahKepalaSekolah: React.FC = () => {
           d="M 22 55 C 35 25, 48 15, 62 38 C 72 55, 80 72, 92 42 C 98 28, 108 22, 118 45 C 125 58, 138 68, 155 35 C 168 12, 175 48, 190 38 C 205 28, 222 45, 232 40"
           fill="none"
           stroke="#002b88"
-          strokeWidth="3.2"
+          strokeWidth={(3.2 * k).toFixed(2)}
           strokeLinecap="round"
           strokeLinejoin="round"
         />
@@ -75,39 +116,43 @@ const TandaTanganBasahKepalaSekolah: React.FC = () => {
           d="M 40 48 C 65 65, 110 78, 170 72 C 195 68, 218 60, 228 52"
           fill="none"
           stroke="#002b88"
-          strokeWidth="2.6"
+          strokeWidth={(2.6 * k).toFixed(2)}
           strokeLinecap="round"
         />
         <path
           d="M 55 60 C 95 82, 160 84, 210 75"
           fill="none"
           stroke="#00226e"
-          strokeWidth="2"
+          strokeWidth={(2 * k).toFixed(2)}
           strokeLinecap="round"
         />
-        <circle cx="218" cy="48" r="2.2" fill="#002b88" />
+        <circle cx="218" cy="48" r={2.2 * k} fill="#002b88" />
       </svg>
     </div>
   );
 };
 
 // Realistic Wet-Ink Signature for Pelatih 1 / Utama (Deep Blue Fountain Pen Ink)
-const TandaTanganBasahPelatih: React.FC<{ customSignatureUrl?: string }> = ({ customSignatureUrl }) => {
+const TandaTanganBasahPelatih: React.FC<{ customSignatureUrl?: string; thicknessPercent?: number }> = ({
+  customSignatureUrl,
+  thicknessPercent = 100
+}) => {
   if (customSignatureUrl) {
     return (
-      <div className="relative w-44 h-16 flex items-center justify-center">
-        <img
+      <div className="relative w-40 h-16 flex items-center justify-center">
+        <EnhancedSigImg
           src={customSignatureUrl}
           alt="Tanda Tangan Basah Pelatih"
-          className="h-14 max-w-[170px] object-contain transform -rotate-2"
-          style={{ filter: 'contrast(130%) brightness(95%)' }}
+          thicknessPercent={thicknessPercent}
+          className="h-14 max-w-[160px] object-contain transform -rotate-2"
         />
       </div>
     );
   }
 
+  const k = Math.max(0.5, Math.min(2.0, thicknessPercent / 100));
   return (
-    <div className="relative w-44 h-16 flex items-center justify-center pointer-events-none select-none">
+    <div className="relative w-40 h-16 flex items-center justify-center pointer-events-none select-none">
       <svg
         viewBox="0 0 240 90"
         className="w-full h-full max-h-16 transform -rotate-2"
@@ -118,7 +163,7 @@ const TandaTanganBasahPelatih: React.FC<{ customSignatureUrl?: string }> = ({ cu
           d="M 28 65 C 42 30, 50 18, 68 25 C 82 32, 75 75, 95 48 C 108 30, 120 22, 135 48 C 145 62, 160 52, 175 32 C 188 18, 198 42, 212 36 C 220 32, 228 38, 235 44"
           fill="none"
           stroke="#002a94"
-          strokeWidth="3.4"
+          strokeWidth={(3.4 * k).toFixed(2)}
           strokeLinecap="round"
           strokeLinejoin="round"
         />
@@ -127,39 +172,43 @@ const TandaTanganBasahPelatih: React.FC<{ customSignatureUrl?: string }> = ({ cu
           d="M 35 58 C 70 78, 130 84, 190 76 C 215 72, 226 65, 232 58"
           fill="none"
           stroke="#002a94"
-          strokeWidth="2.8"
+          strokeWidth={(2.8 * k).toFixed(2)}
           strokeLinecap="round"
         />
         <path
           d="M 185 74 C 200 70, 215 65, 225 56"
           fill="none"
           stroke="#001d68"
-          strokeWidth="2"
+          strokeWidth={(2 * k).toFixed(2)}
           strokeLinecap="round"
         />
-        <circle cx="230" cy="54" r="2.2" fill="#002a94" />
+        <circle cx="230" cy="54" r={2.2 * k} fill="#002a94" />
       </svg>
     </div>
   );
 };
 
 // Realistic Wet-Ink Signature for Pelatih 2 (Navy-Indigo Ink Stroke)
-const TandaTanganBasahPelatih2: React.FC<{ customSignatureUrl?: string }> = ({ customSignatureUrl }) => {
+const TandaTanganBasahPelatih2: React.FC<{ customSignatureUrl?: string; thicknessPercent?: number }> = ({
+  customSignatureUrl,
+  thicknessPercent = 100
+}) => {
   if (customSignatureUrl) {
     return (
-      <div className="relative w-44 h-16 flex items-center justify-center">
-        <img
+      <div className="relative w-40 h-16 flex items-center justify-center">
+        <EnhancedSigImg
           src={customSignatureUrl}
           alt="Tanda Tangan Basah Pelatih"
-          className="h-14 max-w-[170px] object-contain transform rotate-1"
-          style={{ filter: 'contrast(130%) brightness(95%)' }}
+          thicknessPercent={thicknessPercent}
+          className="h-14 max-w-[160px] object-contain transform rotate-1"
         />
       </div>
     );
   }
 
+  const k = Math.max(0.5, Math.min(2.0, thicknessPercent / 100));
   return (
-    <div className="relative w-44 h-16 flex items-center justify-center pointer-events-none select-none">
+    <div className="relative w-40 h-16 flex items-center justify-center pointer-events-none select-none">
       <svg
         viewBox="0 0 240 90"
         className="w-full h-full max-h-16 transform rotate-1"
@@ -170,7 +219,7 @@ const TandaTanganBasahPelatih2: React.FC<{ customSignatureUrl?: string }> = ({ c
           d="M 24 45 C 38 18, 55 12, 60 48 C 64 68, 82 28, 98 34 C 112 40, 118 64, 132 46 C 146 26, 160 32, 172 50 C 182 66, 198 25, 215 32 C 224 36, 232 46, 236 42"
           fill="none"
           stroke="#0f2b5c"
-          strokeWidth="3.2"
+          strokeWidth={(3.2 * k).toFixed(2)}
           strokeLinecap="round"
           strokeLinejoin="round"
         />
@@ -178,17 +227,17 @@ const TandaTanganBasahPelatih2: React.FC<{ customSignatureUrl?: string }> = ({ c
           d="M 32 68 C 75 82, 140 85, 205 70 C 222 66, 234 58, 236 52"
           fill="none"
           stroke="#0a1d40"
-          strokeWidth="2.8"
+          strokeWidth={(2.8 * k).toFixed(2)}
           strokeLinecap="round"
         />
         <path
           d="M 80 72 C 120 78, 175 76, 218 64"
           fill="none"
           stroke="#0f2b5c"
-          strokeWidth="1.8"
+          strokeWidth={(1.8 * k).toFixed(2)}
           strokeLinecap="round"
         />
-        <circle cx="232" cy="48" r="2.2" fill="#0a1d40" />
+        <circle cx="232" cy="48" r={2.2 * k} fill="#0a1d40" />
       </svg>
     </div>
   );
@@ -200,7 +249,10 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
   anggotaList,
   absenSiswaList,
   absenPelatihList,
-  usersList
+  usersList,
+  isPembina = false,
+  currentUser,
+  onDataChanged
 }) => {
   const [filterSekolahId, setFilterSekolahId] = useState(selectedSekolahId || sekolahList[0]?.id || '');
   const [filterSemester, setFilterSemester] = useState<SemesterType>('Ganjil');
@@ -223,12 +275,36 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
   const [customCoach2Signature, setCustomCoach2Signature] = useState<string>('');
   const [activeEditingCoach, setActiveEditingCoach] = useState<1 | 2>(1);
   const [isSignatureModalOpen, setIsSignatureModalOpen] = useState(false);
+  const [coachSignatureThicknessPercent, setCoachSignatureThicknessPercent] = useState<number>(() => {
+    const saved = Number(localStorage.getItem('coach_sig_thickness_percent'));
+    return Number.isFinite(saved) && saved >= 50 && saved <= 200 ? saved : 100;
+  });
   const [signatureDate, setSignatureDate] = useState(() => {
     return new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
   });
 
+  useEffect(() => {
+    if (!isPembina) {
+      localStorage.setItem('coach_sig_thickness_percent', String(coachSignatureThicknessPercent));
+    }
+  }, [coachSignatureThicknessPercent, isPembina]);
+
+  // Pembina Signature Controls (for Grade Document Approval)
+  const pembinaSigKey = `${filterSekolahId}__${filterSemester}__${filterTahunAjaran}`;
+  const [pembinaSignaturesMap, setPembinaSignaturesMap] = useState<Record<string, PembinaSignatureRecord>>(() =>
+    StorageService.getPembinaSignatures()
+  );
+  const [isPembinaSigModalOpen, setIsPembinaSigModalOpen] = useState(false);
+
+  useEffect(() => {
+    setPembinaSignaturesMap(StorageService.getPembinaSignatures());
+  }, [filterSekolahId, filterSemester, filterTahunAjaran, usersList, absenSiswaList]);
+
+  const currentPembinaSig = pembinaSignaturesMap[pembinaSigKey];
+
   const printAreaRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const pembinaFileInputRef = useRef<HTMLInputElement>(null);
 
   const tahunAjaranOptions = StorageService.getTahunAjaranList();
   const selectedSekolah = sekolahList.find(s => s.id === filterSekolahId) || sekolahList[0];
@@ -238,13 +314,32 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
     [usersList]
   );
 
+  const pembinaUserFromList = useMemo(
+    () =>
+      resolvedUsers.find(u => u.role === 'pembina' && u.active !== false && isSchoolPembina(selectedSekolah, u.id)) ||
+      resolvedUsers.find(u => u.role === 'pembina' && isSchoolPembina(selectedSekolah, u.id)) ||
+      resolvedUsers.find(u => u.role === 'pembina' && u.active !== false) ||
+      resolvedUsers.find(u => u.role === 'pembina'),
+    [resolvedUsers, selectedSekolah]
+  );
+  const displayPembinaName =
+    currentPembinaSig?.signedByName ||
+    (isPembina ? currentUser?.name : '') ||
+    pembinaUserFromList?.name ||
+    'Pembina Ekstrakurikuler';
+  const displayPembinaNip =
+    currentPembinaSig?.signedByNip ||
+    (isPembina ? currentUser?.nip : '') ||
+    pembinaUserFromList?.nip ||
+    '';
+
   // Coach & Headmaster details (prefer logged-in coach if they train this school)
   const pelatihUser = useMemo(() => {
-    const currentUser = StorageService.getCurrentUser();
-    if (currentUser && selectedSekolah && isSchoolCoach(selectedSekolah, currentUser.id)) {
-      return currentUser;
+    const activeUser = StorageService.getCurrentUser();
+    if (activeUser && selectedSekolah && isSchoolCoach(selectedSekolah, activeUser.id)) {
+      return activeUser;
     }
-    return resolvedUsers.find(u => u.id === selectedSekolah?.pelatihId) || currentUser;
+    return resolvedUsers.find(u => u.id === selectedSekolah?.pelatihId) || activeUser;
   }, [selectedSekolah, resolvedUsers]);
 
   // Resolve all assigned coaches for collaboration in this school
@@ -650,7 +745,7 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
         rows.push([
           '',
           'Mengetahui,',
-          '',
+          'Mengetahui,',
           '',
           `Bogor, ${signatureDate}`,
           '',
@@ -660,7 +755,7 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
         rows.push([
           '',
           `Kepala Sekolah ${selectedSekolah?.namaSekolah || ''}`,
-          '',
+          'Pembina Ekstrakurikuler',
           '',
           'Pelatih',
           '',
@@ -672,7 +767,7 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
         rows.push([
           '',
           selectedSekolah?.kepalaSekolah || 'NITA HERNITA, S.Pd.MM',
-          '',
+          displayPembinaName,
           '',
           leadCoach?.name || 'Pelatih',
           '',
@@ -682,7 +777,7 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
         rows.push([
           '',
           `NIP. ${selectedSekolah?.nipKepalaSekolah || '197310221996032002'}`,
-          '',
+          displayPembinaNip ? `NIP. ${displayPembinaNip}` : 'Pembina Ekstrakurikuler',
           '',
           leadCoach?.nip ? `NIP. ${leadCoach.nip}` : 'Pelatih Marching Band',
           '',
@@ -694,7 +789,7 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
           '',
           'Mengetahui,',
           '',
-          '',
+          'Mengetahui,',
           '',
           '',
           `Bogor, ${signatureDate}`,
@@ -704,7 +799,7 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
           '',
           `Kepala Sekolah ${selectedSekolah?.namaSekolah || ''}`,
           '',
-          '',
+          'Pembina Ekstrakurikuler',
           '',
           '',
           'Pelatih Ekstrakurikuler',
@@ -716,7 +811,7 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
           '',
           selectedSekolah?.kepalaSekolah || 'NITA HERNITA, S.Pd.MM',
           '',
-          '',
+          displayPembinaName,
           '',
           '',
           pelatihUser?.name || 'Pelatih Ekstrakurikuler',
@@ -726,7 +821,7 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
           '',
           `NIP. ${selectedSekolah?.nipKepalaSekolah || '197310221996032002'}`,
           '',
-          '',
+          displayPembinaNip ? `NIP. ${displayPembinaNip}` : 'Pembina Ekstrakurikuler',
           '',
           '',
           pelatihUser?.nip ? `NIP. ${pelatihUser.nip}` : 'Pelatih Pembina Marching Band',
@@ -820,7 +915,7 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
         rows.push([
           '',
           'Mengetahui,',
-          '',
+          'Mengetahui,',
           '',
           `Bogor, ${signatureDate}`,
           '',
@@ -830,7 +925,7 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
         rows.push([
           '',
           `Kepala Sekolah ${schoolName}`,
-          '',
+          'Pembina Ekstrakurikuler',
           '',
           'Pelatih',
           '',
@@ -842,7 +937,7 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
         rows.push([
           '',
           selectedSekolah?.kepalaSekolah || 'Kepala Sekolah',
-          '',
+          displayPembinaName,
           '',
           leadCoach?.name || 'Pelatih',
           '',
@@ -852,7 +947,7 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
         rows.push([
           '',
           `NIP. ${selectedSekolah?.nipKepalaSekolah || '-'}`,
-          '',
+          displayPembinaNip ? `NIP. ${displayPembinaNip}` : 'Pembina Ekstrakurikuler',
           '',
           leadCoach?.nip ? `NIP. ${leadCoach.nip}` : 'Pelatih Marching Band',
           '',
@@ -864,7 +959,7 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
           '',
           'Mengetahui,',
           '',
-          '',
+          'Mengetahui,',
           '',
           '',
           `Bogor, ${signatureDate}`,
@@ -874,7 +969,7 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
           '',
           `Kepala Sekolah ${schoolName}`,
           '',
-          '',
+          'Pembina Ekstrakurikuler',
           '',
           '',
           'Pelatih Ekstrakurikuler',
@@ -886,7 +981,7 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
           '',
           selectedSekolah?.kepalaSekolah || 'Kepala Sekolah',
           '',
-          '',
+          displayPembinaName,
           '',
           '',
           pelatihUser?.name || 'Pelatih Ekstrakurikuler',
@@ -896,7 +991,7 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
           '',
           `NIP. ${selectedSekolah?.nipKepalaSekolah || '-'}`,
           '',
-          '',
+          displayPembinaNip ? `NIP. ${displayPembinaNip}` : 'Pembina Ekstrakurikuler',
           '',
           '',
           pelatihUser?.nip ? `NIP. ${pelatihUser.nip}` : 'Pelatih Pembina Marching Band',
@@ -929,11 +1024,55 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
   };
 
   // Microsoft Word (.doc) Export
-  const handleExportWord = () => {
+  const handleExportWord = async () => {
     const cleanSchool = (selectedSekolah?.namaSekolah || 'Sekolah').replace(/[^a-zA-Z0-9]/g, '_');
     const fileName = `Nilai_Ekskul_${cleanSchool}_Semester_${filterSemester}_${filterTahunAjaran.replace('/', '-')}.doc`;
 
+    const [enhancedSig1, enhancedSig2, enhancedPembinaSig] = await Promise.all([
+      customCoachSignature ? enhanceSignatureDataUrl(customCoachSignature, coachSignatureThicknessPercent) : Promise.resolve(''),
+      customCoach2Signature ? enhanceSignatureDataUrl(customCoach2Signature, coachSignatureThicknessPercent) : Promise.resolve(''),
+      currentPembinaSig?.signatureUrl ? enhanceSignatureDataUrl(currentPembinaSig.signatureUrl, 115) : Promise.resolve(''),
+    ]);
+
+    const sigImgTag = (dataUrl: string, alt: string) =>
+      dataUrl
+        ? `<div style="height: 60px; text-align: center;"><img src="${dataUrl}" alt="${alt}" style="height: 52px; max-width: 145px;" /></div>`
+        : `<div style="height: 60px;"></div>`;
+
     const wordSigTableHtml = isCollaborative ? `
+    <table class="sig-table">
+      <tr>
+        <td style="width: 25%;">
+          <div>Mengetahui,</div>
+          <div><b>Kepala Sekolah</b></div>
+          <div style="height: 60px;"></div>
+          <div><u><b>${selectedSekolah?.kepalaSekolah || '...........................................'}</b></u></div>
+          <div>NIP. ${selectedSekolah?.nipKepalaSekolah || '...........................................'}</div>
+        </td>
+        <td style="width: 25%;">
+          <div>Mengetahui,</div>
+          <div><b>Pembina Ekstrakurikuler</b></div>
+          ${sigImgTag(enhancedPembinaSig, 'TTD Pembina')}
+          <div><u><b>${displayPembinaName}</b></u></div>
+          <div>${displayPembinaNip ? `NIP. ${displayPembinaNip}` : 'Pembina Ekstrakurikuler'}</div>
+        </td>
+        <td style="width: 25%;">
+          <div>Bogor, ${signatureDate}</div>
+          <div><b>Pelatih</b></div>
+          ${sigImgTag(enhancedSig1, 'TTD Pelatih 1')}
+          <div><u><b>${leadCoach?.name || '...........................................'}</b></u></div>
+          <div>NIP/NUPTK. ${leadCoach?.nip || '...........................................'}</div>
+        </td>
+        <td style="width: 25%;">
+          <div>Bogor, ${signatureDate}</div>
+          <div><b>Pelatih</b></div>
+          ${sigImgTag(enhancedSig2, 'TTD Pelatih 2')}
+          <div><u><b>${partnerCoach?.name || '...........................................'}</b></u></div>
+          <div>NIP/NUPTK. ${partnerCoach?.nip || '...........................................'}</div>
+        </td>
+      </tr>
+    </table>
+    ` : `
     <table class="sig-table">
       <tr>
         <td style="width: 34%;">
@@ -944,35 +1083,16 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
           <div>NIP. ${selectedSekolah?.nipKepalaSekolah || '...........................................'}</div>
         </td>
         <td style="width: 33%;">
-          <div>Bogor, ${signatureDate}</div>
-          <div><b>Pelatih</b></div>
-          <div style="height: 60px;"></div>
-          <div><u><b>${leadCoach?.name || '...........................................'}</b></u></div>
-          <div>NIP/NUPTK. ${leadCoach?.nip || '...........................................'}</div>
+          <div>Mengetahui,</div>
+          <div><b>Pembina Ekstrakurikuler</b></div>
+          ${sigImgTag(enhancedPembinaSig, 'TTD Pembina')}
+          <div><u><b>${displayPembinaName}</b></u></div>
+          <div>${displayPembinaNip ? `NIP. ${displayPembinaNip}` : 'Pembina Ekstrakurikuler'}</div>
         </td>
         <td style="width: 33%;">
           <div>Bogor, ${signatureDate}</div>
-          <div><b>Pelatih</b></div>
-          <div style="height: 60px;"></div>
-          <div><u><b>${partnerCoach?.name || '...........................................'}</b></u></div>
-          <div>NIP/NUPTK. ${partnerCoach?.nip || '...........................................'}</div>
-        </td>
-      </tr>
-    </table>
-    ` : `
-    <table class="sig-table">
-      <tr>
-        <td style="width: 50%;">
-          <div>Mengetahui,</div>
-          <div><b>Kepala Sekolah</b></div>
-          <div style="height: 60px;"></div>
-          <div><u><b>${selectedSekolah?.kepalaSekolah || '...........................................'}</b></u></div>
-          <div>NIP. ${selectedSekolah?.nipKepalaSekolah || '...........................................'}</div>
-        </td>
-        <td style="width: 50%;">
-          <div>Bogor, ${signatureDate}</div>
           <div><b>Pelatih Ekstrakurikuler</b></div>
-          <div style="height: 60px;"></div>
+          ${sigImgTag(enhancedSig1, 'TTD Pelatih')}
           <div><u><b>${pelatihUser?.name || '...........................................'}</b></u></div>
           <div>NIP/NUPTK. ${pelatihUser?.nip || '...........................................'}</div>
         </td>
@@ -1135,8 +1255,9 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
     URL.revokeObjectURL(url);
   };
 
-  // Handle Save Custom Signature
+  // Handle Save Custom Coach Signature
   const handleSaveSignature = (sigDataUrl: string) => {
+    if (isPembina) return;
     if (activeEditingCoach === 1) {
       setCustomCoachSignature(sigDataUrl);
       localStorage.setItem('coach_wet_signature_data', sigDataUrl);
@@ -1154,8 +1275,9 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
     showToast('Tanda tangan pelatih berhasil disimpan.', 'success');
   };
 
-  // Handle Upload Image Signature
+  // Handle Upload Image Coach Signature
   const handleUploadSignature = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (isPembina) return;
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
@@ -1178,6 +1300,48 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
       showToast('Tanda tangan pelatih berhasil diunggah.', 'success');
     };
     reader.readAsDataURL(file);
+  };
+
+  // Handle Save Pembina Signature (Grade Document Approval)
+  const handleSavePembinaSignature = (sigDataUrl: string) => {
+    if (!isPembina) return;
+    const record: PembinaSignatureRecord = {
+      schoolId: filterSekolahId,
+      semester: filterSemester,
+      tahunAjaran: filterTahunAjaran,
+      signatureUrl: sigDataUrl,
+      signedByUserId: currentUser?.id || 'u-pembina-1',
+      signedByName: currentUser?.name || displayPembinaName,
+      signedByNip: currentUser?.nip || displayPembinaNip || undefined,
+      signedAt: new Date().toISOString()
+    };
+    StorageService.savePembinaSignature(pembinaSigKey, record);
+    setPembinaSignaturesMap(StorageService.getPembinaSignatures());
+    setIsPembinaSigModalOpen(false);
+    showToast('Dokumen nilai anggota berhasil ditandatangani Pembina.', 'success');
+    onDataChanged?.();
+  };
+
+  const handleUploadPembinaSignature = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!isPembina) return;
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = reader.result as string;
+      if (result) {
+        handleSavePembinaSignature(result);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleDeletePembinaSignature = () => {
+    if (!isPembina) return;
+    StorageService.deletePembinaSignature(pembinaSigKey);
+    setPembinaSignaturesMap(StorageService.getPembinaSignatures());
+    showToast('Tanda tangan Pembina pada dokumen nilai ini telah dihapus.', 'info');
+    onDataChanged?.();
   };
 
   return (
@@ -1368,92 +1532,204 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
           </div>
         </div>
 
-        {/* Tanda Tangan Basah Customizer Options */}
-        <div className="mt-4 pt-3.5 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50/80 p-3 rounded-xl">
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-              <PenTool className="w-4 h-4 text-blue-600" /> Opsi Tanda Tangan Basah:
-            </span>
+        {/* Pembina Approval Bar OR Coach Wet Signature Customizer Options */}
+        {isPembina ? (
+          <div className="mt-4 pt-3.5 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-violet-50/90 p-3.5 rounded-xl border border-violet-200">
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="p-2 rounded-xl bg-violet-100 text-violet-700 shrink-0">
+                <ShieldCheck className="w-4 h-4" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-xs font-extrabold text-violet-950">
+                    Pengesahan Dokumen Nilai oleh Pembina Ekstrakurikuler
+                  </span>
+                  {currentPembinaSig ? (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                      <CheckCircle2 className="w-3 h-3" /> Sudah Ditandatangani
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-300">
+                      Menunggu Tanda Tangan Pembina
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11px] text-violet-800/80 mt-0.5">
+                  Dokumen: <b>{selectedSekolah?.namaSekolah || '-'}</b> &bull; Semester {filterSemester} ({filterTahunAjaran})
+                </p>
+              </div>
+            </div>
 
-            {/* Toggle Tanda Tangan Basah */}
-            <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-700">
-              <input
-                type="checkbox"
-                checked={useWetSignature}
-                onChange={e => setUseWetSignature(e.target.checked)}
-                className="w-4 h-4 text-blue-600 rounded focus:ring-blue-500 cursor-pointer"
-              />
-              <span>Cetak Tanda Tangan Basah (Tinta Biru Asli)</span>
-            </label>
-
-            {isCollaborative && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-amber-100 text-amber-900 border border-amber-300 rounded-lg text-xs font-bold shadow-xs">
-                <Users className="w-3.5 h-3.5 text-amber-700" />
-                <span>Kolaborasi 2 Pelatih Aktif (2 Tanda Tangan)</span>
-              </span>
-            )}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {isCollaborative ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveEditingCoach(1);
-                    setIsSignatureModalOpen(true);
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-lg text-xs font-bold transition cursor-pointer"
-                >
-                  <PenTool className="w-3.5 h-3.5" />
-                  <span>TTD Pelatih 1 ({leadCoach?.name?.split(' ')[0] || 'Utama'})</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveEditingCoach(2);
-                    setIsSignatureModalOpen(true);
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-lg text-xs font-bold transition cursor-pointer"
-                >
-                  <PenTool className="w-3.5 h-3.5" />
-                  <span>TTD Pelatih 2 ({partnerCoach?.name?.split(' ')[0] || 'Kolaborator'})</span>
-                </button>
-              </>
-            ) : (
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={() => {
-                  setActiveEditingCoach(1);
-                  setIsSignatureModalOpen(true);
-                }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-lg text-xs font-bold transition cursor-pointer"
+                onClick={() => setIsPembinaSigModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-violet-600 hover:bg-violet-700 text-white rounded-xl text-xs font-bold transition shadow-sm cursor-pointer"
               >
                 <PenTool className="w-3.5 h-3.5" />
-                <span>{customCoachSignature ? 'Ubah Tanda Tangan Pelatih' : 'Gambar / Unggah TTD Pelatih'}</span>
+                <span>{currentPembinaSig ? 'Ubah Tanda Tangan Pembina' : 'Tandatangani Dokumen Nilai'}</span>
               </button>
-            )}
 
-            {(customCoachSignature || customCoach2Signature) && (
-              <button
-                type="button"
-                onClick={() => {
-                  setCustomCoachSignature('');
-                  setCustomCoach2Signature('');
-                  localStorage.removeItem('coach_wet_signature_data');
-                  localStorage.removeItem('coach2_wet_signature_data');
-                  if (leadCoach?.id) localStorage.removeItem(`coach_sig_${leadCoach.id}`);
-                  if (partnerCoach?.id) localStorage.removeItem(`coach_sig_${partnerCoach.id}`);
-                  showToast('Tanda tangan pelatih direset.', 'info');
-                }}
-                className="text-xs text-rose-600 hover:underline font-semibold"
-                title="Reset ke TTD Basah Standar"
-              >
-                Reset TTD
-              </button>
-            )}
+              {currentPembinaSig && (
+                <button
+                  type="button"
+                  onClick={handleDeletePembinaSignature}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 rounded-xl text-xs font-bold transition cursor-pointer"
+                  title="Hapus tanda tangan Pembina pada dokumen nilai ini"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Hapus TTD Pembina</span>
+                </button>
+              )}
+            </div>
           </div>
-        </div>
+        ) : (
+          <div className="mt-4 pt-3.5 border-t border-slate-200 space-y-3 bg-slate-50/80 p-3 rounded-xl">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                  <PenTool className="w-4 h-4 text-blue-600" /> Opsi Tanda Tangan Basah:
+                </span>
+
+                {/* Toggle Tanda Tangan Basah */}
+                <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={useWetSignature}
+                    onChange={e => setUseWetSignature(e.target.checked)}
+                    className="w-4 h-4 text-blue-600 rounded focus:ring-blue-500 cursor-pointer"
+                  />
+                  <span>Cetak Tanda Tangan Basah (Tinta Biru Asli)</span>
+                </label>
+
+                {isCollaborative && (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-amber-100 text-amber-900 border border-amber-300 rounded-lg text-xs font-bold shadow-xs">
+                    <Users className="w-3.5 h-3.5 text-amber-700" />
+                    <span>Kolaborasi 2 Pelatih Aktif (2 Tanda Tangan)</span>
+                  </span>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {isCollaborative ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveEditingCoach(1);
+                        setIsSignatureModalOpen(true);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-lg text-xs font-bold transition cursor-pointer"
+                    >
+                      <PenTool className="w-3.5 h-3.5" />
+                      <span>TTD Pelatih 1 ({leadCoach?.name?.split(' ')[0] || 'Utama'})</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveEditingCoach(2);
+                        setIsSignatureModalOpen(true);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-lg text-xs font-bold transition cursor-pointer"
+                    >
+                      <PenTool className="w-3.5 h-3.5" />
+                      <span>TTD Pelatih 2 ({partnerCoach?.name?.split(' ')[0] || 'Kolaborator'})</span>
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveEditingCoach(1);
+                      setIsSignatureModalOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-lg text-xs font-bold transition cursor-pointer"
+                  >
+                    <PenTool className="w-3.5 h-3.5" />
+                    <span>{customCoachSignature ? 'Ubah Tanda Tangan Pelatih' : 'Gambar / Unggah TTD Pelatih'}</span>
+                  </button>
+                )}
+
+                {(customCoachSignature || customCoach2Signature) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCustomCoachSignature('');
+                      setCustomCoach2Signature('');
+                      localStorage.removeItem('coach_wet_signature_data');
+                      localStorage.removeItem('coach2_wet_signature_data');
+                      if (leadCoach?.id) localStorage.removeItem(`coach_sig_${leadCoach.id}`);
+                      if (partnerCoach?.id) localStorage.removeItem(`coach_sig_${partnerCoach.id}`);
+                      showToast('Tanda tangan pelatih direset.', 'info');
+                    }}
+                    className="text-xs text-rose-600 hover:underline font-semibold cursor-pointer"
+                    title="Reset ke TTD Basah Standar"
+                  >
+                    Reset TTD
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Coach Signature Thickness Control */}
+            <div className="pt-2.5 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-bold text-slate-700">Ketebalan Tanda Tangan Pelatih:</span>
+                <span className="text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-emerald-600 text-white tabular-nums">
+                  {coachSignatureThicknessPercent}%
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-2.5 py-1 shadow-2xs">
+                  <button
+                    type="button"
+                    onClick={() => setCoachSignatureThicknessPercent(prev => Math.max(50, prev - 5))}
+                    className="w-6 h-6 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center justify-center transition cursor-pointer"
+                    title="Kurangi ketebalan 5%"
+                  >
+                    −
+                  </button>
+                  <input
+                    type="range"
+                    min={50}
+                    max={200}
+                    step={5}
+                    value={coachSignatureThicknessPercent}
+                    onChange={(e) => setCoachSignatureThicknessPercent(Number(e.target.value))}
+                    className="w-24 sm:w-32 accent-emerald-600 cursor-pointer"
+                    aria-label="Persentase ketebalan tanda tangan pelatih"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setCoachSignatureThicknessPercent(prev => Math.min(200, prev + 5))}
+                    className="w-6 h-6 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center justify-center transition cursor-pointer"
+                    title="Tambah ketebalan 5%"
+                  >
+                    +
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-1 flex-wrap">
+                  {[60, 80, 100, 130, 160, 200].map((pct) => (
+                    <button
+                      key={pct}
+                      type="button"
+                      onClick={() => setCoachSignatureThicknessPercent(pct)}
+                      className={`px-2 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                        coachSignatureThicknessPercent === pct
+                          ? 'bg-emerald-600 text-white shadow-2xs'
+                          : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      {pct}%
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Grade Standard Explanation Banner */}
         <div className="mt-3 p-3 bg-blue-50/80 border border-blue-200/80 rounded-xl flex flex-wrap items-center justify-between gap-3 text-xs text-blue-900">
@@ -1729,9 +2005,9 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
           <span><strong className="text-rose-800">D (Kurang)</strong>: Akumulasi Kehadiran Rendah (&lt;50%)</span>
         </div>
 
-        {/* 6. Official Signatures (2 Tanda Tangan Pelatih Jika Kolaborasi) */}
+        {/* 6. Official Signatures (Kepala Sekolah + Pembina Ekstrakurikuler + Pelatih) */}
         {isCollaborative ? (
-          <div className="signature-row grid grid-cols-3 gap-2 text-[10px] pt-1.5 border-t border-slate-400 leading-tight">
+          <div className="signature-row grid grid-cols-4 gap-1.5 text-[9.5px] pt-1.5 border-t border-slate-400 leading-tight">
             {/* Kolom 1: Mengetahui Kepala Sekolah */}
             <div className="text-center relative flex flex-col items-center">
               <p className="text-slate-600 font-semibold mb-0.5">Mengetahui,</p>
@@ -1741,7 +2017,7 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
 
               <div className="relative h-14 w-full flex items-center justify-center my-0.5">
                 {useWetSignature ? (
-                  <TandaTanganBasahKepalaSekolah />
+                  <TandaTanganBasahKepalaSekolah thicknessPercent={coachSignatureThicknessPercent} />
                 ) : (
                   <div className="h-12" />
                 )}
@@ -1750,12 +2026,42 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
               <p className="font-black text-slate-900 underline uppercase tracking-wide">
                 {selectedSekolah?.kepalaSekolah || 'NITA HERNITA, S.Pd.MM'}
               </p>
-              <p className="text-[9.5px] text-slate-600">
+              <p className="text-[9px] text-slate-600">
                 NIP. {selectedSekolah?.nipKepalaSekolah || '197310221996032002'}
               </p>
             </div>
 
-            {/* Kolom 2: Pelatih 1 */}
+            {/* Kolom 2: Mengetahui Pembina Ekstrakurikuler */}
+            <div className="text-center relative flex flex-col items-center">
+              <p className="text-slate-600 font-semibold mb-0.5">Mengetahui,</p>
+              <p className="font-bold text-slate-900 leading-tight">
+                Pembina Ekstrakurikuler
+              </p>
+
+              <div className="relative h-14 w-full flex items-center justify-center my-0.5">
+                {currentPembinaSig?.signatureUrl ? (
+                  <EnhancedSigImg
+                    src={currentPembinaSig.signatureUrl}
+                    alt="Tanda Tangan Pembina"
+                    thicknessPercent={115}
+                    className="h-14 max-w-[140px] object-contain"
+                  />
+                ) : (
+                  <span className="text-[9px] text-slate-400 italic print:hidden">
+                    Belum ditandatangani
+                  </span>
+                )}
+              </div>
+
+              <p className="font-black text-slate-900 underline uppercase tracking-wide">
+                {displayPembinaName}
+              </p>
+              <p className="text-[9px] text-slate-600">
+                {displayPembinaNip ? `NIP. ${displayPembinaNip}` : 'Pembina Ekstrakurikuler'}
+              </p>
+            </div>
+
+            {/* Kolom 3: Pelatih 1 */}
             <div className="text-center relative flex flex-col items-center">
               <p className="text-slate-600 font-semibold mb-0.5">
                 Bogor, {signatureDate}
@@ -1766,7 +2072,10 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
 
               <div className="relative h-14 w-full flex items-center justify-center my-0.5">
                 {useWetSignature ? (
-                  <TandaTanganBasahPelatih customSignatureUrl={customCoachSignature} />
+                  <TandaTanganBasahPelatih
+                    customSignatureUrl={customCoachSignature}
+                    thicknessPercent={coachSignatureThicknessPercent}
+                  />
                 ) : (
                   <div className="h-12" />
                 )}
@@ -1775,12 +2084,12 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
               <p className="font-black text-slate-900 underline uppercase tracking-wide">
                 {leadCoach?.name || 'Pelatih'}
               </p>
-              <p className="text-[9.5px] text-slate-600">
+              <p className="text-[9px] text-slate-600">
                 {leadCoach?.nip ? `NIP. ${leadCoach.nip}` : 'Pelatih Marching Band'}
               </p>
             </div>
 
-            {/* Kolom 3: Pelatih 2 */}
+            {/* Kolom 4: Pelatih 2 */}
             <div className="text-center relative flex flex-col items-center">
               <p className="text-slate-600 font-semibold mb-0.5">
                 Bogor, {signatureDate}
@@ -1791,7 +2100,10 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
 
               <div className="relative h-14 w-full flex items-center justify-center my-0.5">
                 {useWetSignature ? (
-                  <TandaTanganBasahPelatih2 customSignatureUrl={customCoach2Signature} />
+                  <TandaTanganBasahPelatih2
+                    customSignatureUrl={customCoach2Signature}
+                    thicknessPercent={coachSignatureThicknessPercent}
+                  />
                 ) : (
                   <div className="h-12" />
                 )}
@@ -1800,13 +2112,13 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
               <p className="font-black text-slate-900 underline uppercase tracking-wide">
                 {partnerCoach?.name || 'Pelatih'}
               </p>
-              <p className="text-[9.5px] text-slate-600">
+              <p className="text-[9px] text-slate-600">
                 {partnerCoach?.nip ? `NIP. ${partnerCoach.nip}` : 'Pelatih Marching Band'}
               </p>
             </div>
           </div>
         ) : (
-          <div className="signature-row grid grid-cols-2 gap-4 text-[10.5px] pt-1.5 border-t border-slate-400 leading-tight">
+          <div className="signature-row grid grid-cols-3 gap-2 text-[10px] pt-1.5 border-t border-slate-400 leading-tight">
             {/* Sisi Kiri: Mengetahui Kepala Sekolah */}
             <div className="text-center relative flex flex-col items-center">
               <p className="text-slate-600 font-semibold mb-0.5">Mengetahui,</p>
@@ -1814,9 +2126,9 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
                 Kepala Sekolah {selectedSekolah?.namaSekolah}
               </p>
 
-              <div className="relative h-14 w-44 flex items-center justify-center my-0.5">
+              <div className="relative h-14 w-40 flex items-center justify-center my-0.5">
                 {useWetSignature ? (
-                  <TandaTanganBasahKepalaSekolah />
+                  <TandaTanganBasahKepalaSekolah thicknessPercent={coachSignatureThicknessPercent} />
                 ) : (
                   <div className="h-12" />
                 )}
@@ -1825,8 +2137,38 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
               <p className="font-black text-slate-900 underline uppercase tracking-wide">
                 {selectedSekolah?.kepalaSekolah || 'NITA HERNITA, S.Pd.MM'}
               </p>
-              <p className="text-[10px] text-slate-600">
+              <p className="text-[9.5px] text-slate-600">
                 NIP. {selectedSekolah?.nipKepalaSekolah || '197310221996032002'}
+              </p>
+            </div>
+
+            {/* Tengah: Mengetahui Pembina Ekstrakurikuler */}
+            <div className="text-center relative flex flex-col items-center">
+              <p className="text-slate-600 font-semibold mb-0.5">Mengetahui,</p>
+              <p className="font-bold text-slate-900 leading-tight">
+                Pembina Ekstrakurikuler
+              </p>
+
+              <div className="relative h-14 w-40 flex items-center justify-center my-0.5">
+                {currentPembinaSig?.signatureUrl ? (
+                  <EnhancedSigImg
+                    src={currentPembinaSig.signatureUrl}
+                    alt="Tanda Tangan Pembina"
+                    thicknessPercent={115}
+                    className="h-14 max-w-[155px] object-contain"
+                  />
+                ) : (
+                  <span className="text-[9px] text-slate-400 italic print:hidden">
+                    Belum ditandatangani
+                  </span>
+                )}
+              </div>
+
+              <p className="font-black text-slate-900 underline uppercase tracking-wide">
+                {displayPembinaName}
+              </p>
+              <p className="text-[9.5px] text-slate-600">
+                {displayPembinaNip ? `NIP. ${displayPembinaNip}` : 'Pembina Ekstrakurikuler'}
               </p>
             </div>
 
@@ -1839,9 +2181,12 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
                 Pelatih Ekstrakurikuler
               </p>
 
-              <div className="relative h-14 w-44 flex items-center justify-center my-0.5">
+              <div className="relative h-14 w-40 flex items-center justify-center my-0.5">
                 {useWetSignature ? (
-                  <TandaTanganBasahPelatih customSignatureUrl={customCoachSignature} />
+                  <TandaTanganBasahPelatih
+                    customSignatureUrl={customCoachSignature}
+                    thicknessPercent={coachSignatureThicknessPercent}
+                  />
                 ) : (
                   <div className="h-12" />
                 )}
@@ -1850,7 +2195,7 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
               <p className="font-black text-slate-900 underline uppercase tracking-wide">
                 {pelatihUser?.name || 'Pelatih Ekstrakurikuler'}
               </p>
-              <p className="text-[10px] text-slate-600">
+              <p className="text-[9.5px] text-slate-600">
                 {pelatihUser?.nip ? `NIP. ${pelatihUser.nip}` : 'Pelatih Marching Band'}
               </p>
             </div>
@@ -1859,8 +2204,8 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
       </div>
     </div>
 
-      {/* Signature Customization Modal */}
-      {isSignatureModalOpen && (
+      {/* Signature Customization Modal (Coach Only) */}
+      {!isPembina && isSignatureModalOpen && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fadeIn">
           <div className="bg-white rounded-3xl p-6 max-w-md w-full shadow-2xl border border-slate-200">
             <div className="flex items-center justify-between pb-3 border-b border-slate-200">
@@ -1953,6 +2298,83 @@ export const PenilaianAnggota: React.FC<PenilaianAnggotaProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsSignatureModalOpen(false)}
+                  className="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold rounded-xl transition cursor-pointer"
+                >
+                  Tutup
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Pembina Signature Modal (Grade Document Approval Only) */}
+      {isPembina && isPembinaSigModalOpen && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fadeIn">
+          <div className="bg-white rounded-3xl p-6 max-w-md w-full shadow-2xl border border-violet-200">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200">
+              <div className="flex items-center gap-2">
+                <div className="p-2 bg-violet-100 text-violet-700 rounded-xl">
+                  <ShieldCheck className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-black text-slate-800 text-base">
+                    Tanda Tangan Pembina
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    Pengesahan Nilai • {selectedSekolah?.namaSekolah || '-'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsPembinaSigModalOpen(false)}
+                className="p-1 text-slate-400 hover:text-slate-600 rounded-lg cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-4">
+              <div className="text-xs text-slate-600 bg-violet-50/70 border border-violet-100 p-3 rounded-xl">
+                Penandatangan: <b>{displayPembinaName}</b>
+                {displayPembinaNip ? ` (NIP. ${displayPembinaNip})` : ''}
+                <br />
+                Semester {filterSemester} &bull; Tahun Pelajaran {filterTahunAjaran}
+              </div>
+
+              <div className="border-2 border-dashed border-violet-300 rounded-2xl p-2 bg-slate-50 flex items-center justify-center">
+                <SignaturePad
+                  key={`pembina-sigpad-${pembinaSigKey}`}
+                  onSave={handleSavePembinaSignature}
+                  initialDataUrl={currentPembinaSig?.signatureUrl}
+                  width={340}
+                  height={150}
+                />
+              </div>
+
+              <div className="pt-2 flex items-center justify-between gap-2 border-t border-slate-100">
+                <div>
+                  <input
+                    type="file"
+                    ref={pembinaFileInputRef}
+                    accept="image/*"
+                    onChange={handleUploadPembinaSignature}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => pembinaFileInputRef.current?.click()}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition cursor-pointer"
+                  >
+                    <ImageIcon className="w-3.5 h-3.5" />
+                    <span>Unggah Foto TTD</span>
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setIsPembinaSigModalOpen(false)}
                   className="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold rounded-xl transition cursor-pointer"
                 >
                   Tutup

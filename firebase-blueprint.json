@@ -8,7 +8,7 @@
         "id": { "type": "string" },
         "name": { "type": "string" },
         "username": { "type": "string" },
-        "role": { "type": "string", "enum": ["admin", "pelatih"] },
+        "role": { "type": "string", "enum": ["admin", "pelatih", "asisten_pelatih", "pembina"] },
         "nip": { "type": "string" },
         "phone": { "type": "string" },
         "specialty": { "type": "string" },
@@ -28,6 +28,11 @@
           "type": "array", 
           "items": { "type": "string" },
           "description": "List of all assigned coach IDs (lead and collaborators) who can coach this school"
+        },
+        "pembinaIds": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "List of assigned pembina user IDs allowed to view this school"
         },
         "namaSekolah": { "type": "string" },
         "kepalaSekolah": { "type": "string" },

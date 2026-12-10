@@ -1,4 +1,15 @@
-export type UserRole = 'admin' | 'pelatih' | 'asisten_pelatih';
+export type UserRole = 'admin' | 'pelatih' | 'asisten_pelatih' | 'pembina';
+
+export interface PembinaSignatureRecord {
+  schoolId: string;
+  semester: 'Ganjil' | 'Genap';
+  tahunAjaran: string;
+  signatureUrl: string;
+  signedByUserId: string;
+  signedByName: string;
+  signedByNip?: string;
+  signedAt: string;
+}
 
 export interface User {
   id: string;
@@ -17,6 +28,7 @@ export interface Sekolah {
   id: string;
   pelatihId: string; // Pelatih Utama / Koordinator
   pelatihIds?: string[]; // Tim Pelatih Kolaborator (termasuk Pelatih Utama & Pelatih Mitra)
+  pembinaIds?: string[]; // Pembina Ekstrakurikuler yang ditugaskan oleh Admin
   namaSekolah: string;
   kepalaSekolah: string;
   nipKepalaSekolah?: string;
@@ -43,6 +55,18 @@ export function getSchoolCoachIds(school: Sekolah | undefined | null): string[] 
     });
   }
   return Array.from(set);
+}
+
+// Helper: Cek apakah user pembina ditugaskan ke sekolah tersebut oleh Admin
+export function isSchoolPembina(school: Sekolah | undefined | null, pembinaId: string | undefined | null): boolean {
+  if (!school || !pembinaId) return false;
+  return Array.isArray(school.pembinaIds) && school.pembinaIds.includes(pembinaId);
+}
+
+// Helper: Ambil seluruh ID pembina yang ditugaskan di sekolah tersebut
+export function getSchoolPembinaIds(school: Sekolah | undefined | null): string[] {
+  if (!school || !Array.isArray(school.pembinaIds)) return [];
+  return Array.from(new Set(school.pembinaIds.filter(Boolean)));
 }
 
 export interface Divisi {

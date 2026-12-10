@@ -74,6 +74,7 @@ export interface WordReportExportParams {
   documentationItems: AbsenPelatihItem[];
   studentSignatureScale?: number;
   signatureThicknessPercent?: number;
+  coachSignatureThicknessPercent?: number;
   getStudentAttendanceStatus: (
     student: Anggota | null,
     kolomIndex: number
@@ -132,23 +133,25 @@ function dataUrlToUint8Array(dataUrl: string): Uint8Array {
   return new TextEncoder().encode(raw);
 }
 
-function createImageResolver(signatureThicknessPercent = 100) {
+function createImageResolver(defaultThicknessPercent = 100) {
   const cache = new Map<string, Promise<ResolvedImage | null>>();
 
   return (
     src: string | undefined | null,
     maxWidth: number,
     maxHeight: number,
-    isSignature = false
+    isSignature = false,
+    thicknessOverride?: number
   ): Promise<ResolvedImage | null> => {
     if (!src) return Promise.resolve(null);
-    const cacheKey = `${src}::${maxWidth}x${maxHeight}::${isSignature ? `sig-${signatureThicknessPercent}` : 'img'}`;
+    const effThickness = thicknessOverride ?? defaultThicknessPercent;
+    const cacheKey = `${src}::${maxWidth}x${maxHeight}::${isSignature ? `sig-${effThickness}` : 'img'}`;
     const existing = cache.get(cacheKey);
     if (existing) return existing;
 
     const promise = (async (): Promise<ResolvedImage | null> => {
       try {
-        const finalSrc = isSignature ? await enhanceSignatureDataUrl(src, signatureThicknessPercent) : src;
+        const finalSrc = isSignature ? await enhanceSignatureDataUrl(src, effThickness) : src;
         if (!finalSrc) return null;
 
         const img = new Image();
@@ -326,6 +329,7 @@ export async function exportReportToWord(params: WordReportExportParams): Promis
     documentationItems,
     studentSignatureScale = 115,
     signatureThicknessPercent = 100,
+    coachSignatureThicknessPercent,
     getStudentAttendanceStatus,
   } = params;
 
@@ -334,6 +338,10 @@ export async function exportReportToWord(params: WordReportExportParams): Promis
   const pageWidthMm = isLandscape ? 297 : 210;
   const contentWidthTwips = convertMillimetersToTwip(pageWidthMm - marginMm * 2);
   const sigThickness = Math.max(50, Math.min(200, Math.round(signatureThicknessPercent)));
+  const coachThickness = Math.max(
+    50,
+    Math.min(200, Math.round(coachSignatureThicknessPercent ?? signatureThicknessPercent))
+  );
   const resolveImg = createImageResolver(sigThickness);
 
   const sigScale = Math.max(0.5, Math.min(1.6, studentSignatureScale / 100));
@@ -345,9 +353,9 @@ export async function exportReportToWord(params: WordReportExportParams): Promis
   };
 
   const [coachSig1Img, coachSig2Img, asistenSigImg, tutWuriImg, marchingLogoImg] = await Promise.all([
-    resolveImg(coachSignatureUrl, 124, 52, true),
-    resolveImg(coach2SignatureUrl, 124, 52, true),
-    resolveImg(asistenSignatureUrl, 124, 52, true),
+    resolveImg(coachSignatureUrl, 124, 52, true, coachThickness),
+    resolveImg(coach2SignatureUrl, 124, 52, true, coachThickness),
+    resolveImg(asistenSignatureUrl, 124, 52, true, coachThickness),
     resolveImg(getLogoDataUrl('tutwuri'), 54, 54),
     resolveImg(getLogoDataUrl('marching'), 54, 54),
   ]);
@@ -668,8 +676,8 @@ export async function exportReportToWord(params: WordReportExportParams): Promis
       const sig1Src = row?.parafPelatihUrl || (row ? coachSignatureUrl : '');
       const sig2Src = row?.parafPelatih2Url || (isCoachCollaboration && row ? coach2SignatureUrl : '');
       const [sig1Img, sig2Img] = await Promise.all([
-        resolveImg(sig1Src, 76, 36, true),
-        resolveImg(sig2Src, 76, 36, true),
+        resolveImg(sig1Src, 76, 36, true, coachThickness),
+        resolveImg(sig2Src, 76, 36, true, coachThickness),
       ]);
 
       const sigCellChildren: Array<Paragraph | Table> = [];
@@ -1235,8 +1243,8 @@ export async function exportReportToWord(params: WordReportExportParams): Promis
       const sig1Src = row?.parafPelatihUrl || (row ? coachSignatureUrl : '');
       const sig2Src = row?.parafPelatih2Url || (isCoachCollaboration && row ? coach2SignatureUrl : '');
       const [sig1Img, sig2Img] = await Promise.all([
-        resolveImg(sig1Src, 68, 32, true),
-        resolveImg(sig2Src, 68, 32, true),
+        resolveImg(sig1Src, 68, 32, true, coachThickness),
+        resolveImg(sig2Src, 68, 32, true, coachThickness),
       ]);
 
       const sigChildren: Array<Paragraph | Table> = [];

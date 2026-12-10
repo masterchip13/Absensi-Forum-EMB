@@ -92,6 +92,8 @@ export const Navbar: React.FC<NavbarProps> = ({
       ? 'Administrator'
       : currentUser?.role === 'asisten_pelatih'
       ? 'Asisten Pelatih'
+      : currentUser?.role === 'pembina'
+      ? 'Pembina'
       : 'Pelatih';
 
   return (
@@ -117,8 +119,8 @@ export const Navbar: React.FC<NavbarProps> = ({
           {/* Right: Clean Workspace Controls */}
           {currentUser && (
             <div className="flex items-center gap-1.5 sm:gap-2">
-              {/* 1. School Switcher (shown for Pelatih when schools exist, or Admin/Asisten if useful) */}
-              {currentUser.role === 'pelatih' && sekolahList.length > 0 && (
+              {/* 1. School Switcher (shown for Pelatih & Pembina when schools exist) */}
+              {(currentUser.role === 'pelatih' || currentUser.role === 'pembina') && sekolahList.length > 0 && (
                 <div className="relative" ref={schoolRef}>
                   <button
                     type="button"
@@ -140,7 +142,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   {isSchoolDropdownOpen && (
                     <div className="absolute right-0 mt-2 w-64 bg-slate-900 rounded-xl shadow-2xl border border-slate-700 py-1.5 z-50 animate-in fade-in zoom-in-95">
                       <div className="px-3 py-1.5 text-[11px] font-semibold text-slate-400 border-b border-slate-800">
-                        Sekolah Binaan
+                        {currentUser.role === 'pembina' ? 'Daftar Sekolah' : 'Sekolah Binaan'}
                       </div>
                       <div className="max-h-60 overflow-y-auto p-1 space-y-0.5">
                         {sekolahList.map((s) => {
@@ -214,7 +216,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                             type="button"
                             onClick={() => {
                               if (onSelectTahunAjaran) onSelectTahunAjaran(t);
-                              StorageService.setActiveTahunAjaran(t);
+                              if (currentUser.role !== 'pembina') {
+                                StorageService.setActiveTahunAjaran(t);
+                              }
                               setIsYearDropdownOpen(false);
                             }}
                             className={`w-full text-left px-2.5 py-2 rounded-lg text-xs flex items-center justify-between transition cursor-pointer tabular-nums ${
@@ -316,7 +320,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                             type="button"
                             onClick={() => {
                               if (onSelectTahunAjaran) onSelectTahunAjaran(t);
-                              StorageService.setActiveTahunAjaran(t);
+                              if (currentUser.role !== 'pembina') {
+                                StorageService.setActiveTahunAjaran(t);
+                              }
                               setIsUserMenuOpen(false);
                             }}
                             className={`px-2 py-1.5 rounded-lg text-xs font-medium text-center tabular-nums cursor-pointer ${
@@ -332,27 +338,43 @@ export const Navbar: React.FC<NavbarProps> = ({
                     </div>
 
                     <div className="p-1.5 space-y-0.5">
-                      <button
-                        type="button"
-                        onClick={handleSyncClick}
-                        disabled={isSyncing}
-                        className="w-full text-left px-3 py-2 rounded-lg text-xs flex items-center justify-between hover:bg-slate-800 text-slate-200 transition cursor-pointer"
-                      >
-                        <div className="flex items-center gap-2.5">
+                      {currentUser.role !== 'pembina' ? (
+                        <button
+                          type="button"
+                          onClick={handleSyncClick}
+                          disabled={isSyncing}
+                          className="w-full text-left px-3 py-2 rounded-lg text-xs flex items-center justify-between hover:bg-slate-800 text-slate-200 transition cursor-pointer"
+                        >
+                          <div className="flex items-center gap-2.5">
+                            {syncStatus === 'connected' ? (
+                              <Cloud className="w-4 h-4 text-emerald-400" />
+                            ) : (
+                              <CloudOff className="w-4 h-4 text-amber-400" />
+                            )}
+                            <div>
+                              <span className="font-medium block">Sinkronisasi Cloud</span>
+                              <span className="text-[11px] text-slate-400">
+                                {syncStatus === 'connected' ? 'Firebase terhubung' : 'Menghubungkan...'}
+                              </span>
+                            </div>
+                          </div>
+                          <RefreshCw className={`w-3.5 h-3.5 text-slate-400 ${isSyncing ? 'animate-spin text-blue-400' : ''}`} />
+                        </button>
+                      ) : (
+                        <div className="px-3 py-2 rounded-lg text-xs flex items-center gap-2.5 text-slate-300">
                           {syncStatus === 'connected' ? (
                             <Cloud className="w-4 h-4 text-emerald-400" />
                           ) : (
                             <CloudOff className="w-4 h-4 text-amber-400" />
                           )}
                           <div>
-                            <span className="font-medium block">Sinkronisasi Cloud</span>
+                            <span className="font-medium block">Mode Pembina (Lihat &amp; TTD Nilai)</span>
                             <span className="text-[11px] text-slate-400">
-                              {syncStatus === 'connected' ? 'Firebase terhubung' : 'Menghubungkan...'}
+                              {syncStatus === 'connected' ? 'Terhubung ke database' : 'Mode cache lokal'}
                             </span>
                           </div>
                         </div>
-                        <RefreshCw className={`w-3.5 h-3.5 text-slate-400 ${isSyncing ? 'animate-spin text-blue-400' : ''}`} />
-                      </button>
+                      )}
 
                       {onOpenManageTahunAjaran && (
                         <button

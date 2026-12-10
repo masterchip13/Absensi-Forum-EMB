@@ -15,6 +15,7 @@ interface JadwalManagerProps {
   absenPelatihList?: AbsenPelatihItem[];
   onOpenQrScanner?: (jadwalId?: string) => void;
   onDataChanged: () => void;
+  readOnly?: boolean;
 }
 
 export const JadwalManager: React.FC<JadwalManagerProps> = ({
@@ -25,7 +26,8 @@ export const JadwalManager: React.FC<JadwalManagerProps> = ({
   absenSiswaList = [],
   absenPelatihList = [],
   onOpenQrScanner,
-  onDataChanged
+  onDataChanged,
+  readOnly = false
 }) => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -143,14 +145,16 @@ export const JadwalManager: React.FC<JadwalManagerProps> = ({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={openAdd}
-          className="flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs px-3.5 py-2 rounded-xl transition cursor-pointer"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Tambah Sesi Latihan</span>
-        </button>
+        {!readOnly && (
+          <button
+            type="button"
+            onClick={openAdd}
+            className="flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs px-3.5 py-2 rounded-xl transition cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Tambah Sesi Latihan</span>
+          </button>
+        )}
       </div>
 
       {feedbackMsg && (
@@ -165,15 +169,19 @@ export const JadwalManager: React.FC<JadwalManagerProps> = ({
           <Calendar className="w-8 h-8 text-slate-300 mx-auto mb-2" />
           <p className="text-xs font-semibold text-slate-700">Belum Ada Sesi Latihan Terjadwal</p>
           <p className="text-[11px] text-slate-500 max-w-xs mx-auto mt-1 mb-3">
-            Tambahkan tanggal dan jam latihan untuk menerima pengingat otomatis dan menautkan presensi siswa.
+            {readOnly
+              ? 'Belum ada jadwal sesi latihan yang tercatat untuk sekolah ini.'
+              : 'Tambahkan tanggal dan jam latihan untuk menerima pengingat otomatis dan menautkan presensi siswa.'}
           </p>
-          <button
-            type="button"
-            onClick={openAdd}
-            className="text-xs font-semibold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 px-3.5 py-1.5 rounded-lg transition cursor-pointer"
-          >
-            + Buat Jadwal Pertama
-          </button>
+          {!readOnly && (
+            <button
+              type="button"
+              onClick={openAdd}
+              className="text-xs font-semibold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 px-3.5 py-1.5 rounded-lg transition cursor-pointer"
+            >
+              + Buat Jadwal Pertama
+            </button>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -247,24 +255,26 @@ export const JadwalManager: React.FC<JadwalManagerProps> = ({
                     )}
                   </div>
 
-                  <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => openEdit(j)}
-                      className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition cursor-pointer"
-                      title="Edit Sesi"
-                    >
-                      <Edit2 className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDelete(j.id)}
-                      className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer"
-                      title="Hapus Sesi"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
+                  {!readOnly && (
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => openEdit(j)}
+                        className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition cursor-pointer"
+                        title="Edit Sesi"
+                      >
+                        <Edit2 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(j.id)}
+                        className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer"
+                        title="Hapus Sesi"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 {/* Linked Attendance & Quick Action Footer */}
@@ -279,7 +289,7 @@ export const JadwalManager: React.FC<JadwalManagerProps> = ({
                     </span>
                   </div>
 
-                  {onOpenQrScanner && (
+                  {!readOnly && onOpenQrScanner && (
                     <button
                       type="button"
                       onClick={() => onOpenQrScanner(j.id)}
@@ -297,7 +307,7 @@ export const JadwalManager: React.FC<JadwalManagerProps> = ({
       )}
 
       {/* Modal Add/Edit Jadwal */}
-      {isModalOpen && (
+      {!readOnly && isModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
           <div className="bg-white w-full max-w-md rounded-2xl shadow-xl overflow-hidden border border-slate-200">
             <div className="bg-slate-900 text-white p-4 flex items-center justify-between">

@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import * as XLSX from 'xlsx';
-import { User, UserRole, Sekolah, AbsenPelatihItem, AbsenAsistenPelatihItem, Anggota, Divisi, AbsenSiswaEntry, EventLog, isSchoolCoach } from '../types';
+import { User, UserRole, Sekolah, AbsenPelatihItem, AbsenAsistenPelatihItem, Anggota, Divisi, AbsenSiswaEntry, EventLog, isSchoolCoach, isSchoolPembina } from '../types';
 import { StorageService } from '../data/storage';
 import { DokumentasiGaleri, PhotoItemType } from './DokumentasiGaleri';
 import { StatistikKehadiran } from './StatistikKehadiran';
@@ -84,7 +84,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<'pelatih' | 'sekolah' | 'absensi' | 'penilaian' | 'laporan' | 'audit' | 'statistik' | 'dokumentasi' | 'event'>('pelatih');
   const [absensiSubTab, setAbsensiSubTab] = useState<'siswa' | 'pelatih' | 'asisten'>('siswa');
-  const [userRoleFilter, setUserRoleFilter] = useState<'all' | 'pelatih' | 'asisten_pelatih'>('all');
+  const [userRoleFilter, setUserRoleFilter] = useState<'all' | 'pelatih' | 'asisten_pelatih' | 'pembina'>('all');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
 
@@ -96,6 +96,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [nip, setNip] = useState('');
   const [phone, setPhone] = useState('');
   const [specialty, setSpecialty] = useState('');
+  const [assignedPembinaSchoolIds, setAssignedPembinaSchoolIds] = useState<string[]>([]);
   const [userFormError, setUserFormError] = useState('');
 
   // Attendance Records Filter States
@@ -144,22 +145,25 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   const pelatihUsers = usersList.filter(u => u.role === 'pelatih');
   const asistenUsers = usersList.filter(u => u.role === 'asisten_pelatih');
+  const pembinaUsers = usersList.filter(u => u.role === 'pembina');
 
   const displayedUsers = useMemo(() => {
     if (userRoleFilter === 'pelatih') return pelatihUsers;
     if (userRoleFilter === 'asisten_pelatih') return asistenUsers;
-    return usersList.filter(u => u.role === 'pelatih' || u.role === 'asisten_pelatih');
-  }, [usersList, userRoleFilter, pelatihUsers, asistenUsers]);
+    if (userRoleFilter === 'pembina') return pembinaUsers;
+    return usersList.filter(u => u.role === 'pelatih' || u.role === 'asisten_pelatih' || u.role === 'pembina');
+  }, [usersList, userRoleFilter, pelatihUsers, asistenUsers, pembinaUsers]);
 
   const openAddModal = (defaultRole: UserRole = 'pelatih') => {
     setEditingId(null);
     setRole(defaultRole);
     setName('');
     setUsername('');
-    setPassword('coach123');
+    setPassword(defaultRole === 'pembina' ? '' : 'coach123');
     setNip('');
     setPhone('');
-    setSpecialty('Pelatih Marching Band');
+    setSpecialty(defaultRole === 'pembina' ? 'Pembina Ekstrakurikuler' : defaultRole === 'asisten_pelatih' ? 'Asisten Pelatih' : 'Pelatih Marching Band');
+    setAssignedPembinaSchoolIds([]);
     setUserFormError('');
     setIsModalOpen(true);
   };
@@ -173,8 +177,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setNip(u.nip || '');
     setPhone(u.phone || '');
     setSpecialty(u.specialty || '');
+    setAssignedPembinaSchoolIds(
+      u.role === 'pembina' ? sekolahList.filter(s => isSchoolPembina(s, u.id)).map(s => s.id) : []
+    );
     setUserFormError('');
     setIsModalOpen(true);
+  };
+
+  const handleTogglePembinaSchool = (schoolId: string) => {
+    setAssignedPembinaSchoolIds(prev =>
+      prev.includes(schoolId) ? prev.filter(id => id !== schoolId) : [...prev, schoolId]
+    );
   };
 
   const handleSaveUser = (e: React.FormEvent) => {
@@ -211,6 +224,24 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     };
 
     StorageService.saveUser(newUser);
+
+    // Sync school assignment for pembina role (or clean up if changed away from pembina)
+    const targetSchoolSet = new Set(role === 'pembina' ? assignedPembinaSchoolIds : []);
+    sekolahList.forEach(sch => {
+      const currentPembinas = Array.isArray(sch.pembinaIds) ? sch.pembinaIds : [];
+      const currentlyAssigned = currentPembinas.includes(newUser.id);
+      const shouldBeAssigned = targetSchoolSet.has(sch.id);
+      if (currentlyAssigned !== shouldBeAssigned) {
+        const nextPembinas = shouldBeAssigned
+          ? [...currentPembinas, newUser.id]
+          : currentPembinas.filter(id => id !== newUser.id);
+        StorageService.saveSekolah({
+          ...sch,
+          pembinaIds: nextPembinas
+        });
+      }
+    });
+
     setIsModalOpen(false);
     showToast(editingId ? 'Data akun berhasil diperbarui.' : 'Akun baru berhasil ditambahkan.', 'success');
     onDataChanged();
@@ -711,7 +742,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     {
       title: 'Data Utama',
       items: [
-        { id: 'pelatih', label: 'Pelatih & Asisten', badge: pelatihUsers.length + asistenUsers.length, icon: <Users className="w-4 h-4" /> },
+        { id: 'pelatih', label: 'Pelatih, Asisten & Pembina', badge: pelatihUsers.length + asistenUsers.length + pembinaUsers.length, icon: <Users className="w-4 h-4" /> },
         { id: 'sekolah', label: 'Sekolah Binaan', badge: sekolahList.length, icon: <School className="w-4 h-4" /> },
         { id: 'event', label: 'Event Sekolah', badge: eventsList.length, icon: <Sparkles className="w-4 h-4" /> }
       ]
@@ -773,8 +804,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           onClick={() => setActiveTab('pelatih')}
           className="text-left p-3.5 bg-white rounded-2xl border border-slate-200 hover:border-slate-300 transition cursor-pointer"
         >
-          <span className="text-xs text-slate-500 font-medium block">Pelatih & Asisten</span>
-          <p className="text-xl font-bold text-slate-900 mt-0.5 tabular-nums">{pelatihUsers.length + asistenUsers.length}</p>
+          <span className="text-xs text-slate-500 font-medium block">Pelatih, Asisten & Pembina</span>
+          <p className="text-xl font-bold text-slate-900 mt-0.5 tabular-nums">{pelatihUsers.length + asistenUsers.length + pembinaUsers.length}</p>
         </button>
 
         <button
@@ -829,7 +860,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           <div className="space-y-4">
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
               {/* Subtabs Role Filter */}
-              <div className="flex bg-slate-100 p-1 rounded-xl gap-1">
+              <div className="flex flex-wrap bg-slate-100 p-1 rounded-xl gap-1">
                 <button
                   type="button"
                   onClick={() => setUserRoleFilter('all')}
@@ -857,15 +888,31 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 >
                   Asisten Pelatih ({asistenUsers.length})
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setUserRoleFilter('pembina')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                    userRoleFilter === 'pembina' ? 'bg-violet-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Pembina ({pembinaUsers.length})
+                </button>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  onClick={() => openAddModal('pembina')}
+                  className="flex items-center gap-1.5 bg-violet-600 hover:bg-violet-700 text-white font-bold text-xs px-3 py-2 rounded-xl shadow-xs transition cursor-pointer"
+                >
+                  <UserPlus className="w-4 h-4" />
+                  <span>Tambah Pembina</span>
+                </button>
                 <button
                   onClick={() => openAddModal('pelatih')}
                   className="flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs px-3.5 py-2 rounded-xl shadow-xs transition cursor-pointer"
                 >
                   <UserPlus className="w-4 h-4" />
-                  <span>Tambah Coach (Pelatih) Baru</span>
+                  <span>Tambah Coach (Pelatih)</span>
                 </button>
               </div>
             </div>
@@ -873,6 +920,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
               {displayedUsers.map((u) => {
                 const isAsisten = u.role === 'asisten_pelatih';
+                const isPembinaUser = u.role === 'pembina';
                 const coachedSchools = sekolahList.filter(s => isSchoolCoach(s, u.id));
                 const sessionsLogged = isAsisten
                   ? absenAsistenList.filter(a => a.asistenId === u.id).length
@@ -887,14 +935,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <div className="flex items-start justify-between gap-2 mb-3">
                         <div className="flex items-center gap-2.5 min-w-0">
                           <div className={`w-10 h-10 rounded-xl font-bold flex items-center justify-center text-xs shrink-0 ${
-                            isAsisten ? 'bg-emerald-600 text-white' : 'bg-blue-600 text-white'
+                            isPembinaUser ? 'bg-violet-600 text-white' : isAsisten ? 'bg-emerald-600 text-white' : 'bg-blue-600 text-white'
                           }`}>
                             {u.name.substring(0, 2).toUpperCase()}
                           </div>
                           <div className="min-w-0">
                             <h4 className="font-bold text-slate-900 text-sm leading-tight truncate">{u.name}</h4>
                             <p className="text-[11px] text-slate-500 mt-0.5">
-                              {isAsisten ? 'Asisten Pelatih' : 'Pelatih'} · @{u.username}
+                              {isPembinaUser ? 'Pembina' : isAsisten ? 'Asisten Pelatih' : 'Pelatih'} · @{u.username}
                             </p>
                           </div>
                         </div>
@@ -925,7 +973,33 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             <span className="font-medium text-slate-700 tabular-nums">{u.phone}</span>
                           </div>
                         )}
-                        {!isAsisten && (
+                        {isPembinaUser ? (
+                          <div className="pt-1.5 border-t border-slate-100 space-y-1.5">
+                            <span className="text-slate-400 block text-[11px]">Sekolah Ditugaskan</span>
+                            {(() => {
+                              const pembinaSchools = sekolahList.filter(s => isSchoolPembina(s, u.id));
+                              if (pembinaSchools.length === 0) {
+                                return (
+                                  <span className="text-[11px] text-amber-700 block bg-amber-50 px-2.5 py-1.5 rounded-lg border border-amber-200/80">
+                                    Belum ditugaskan ke sekolah (klik Edit atau atur di Sekolah Binaan)
+                                  </span>
+                                );
+                              }
+                              return (
+                                <div className="space-y-1">
+                                  {pembinaSchools.map(sch => (
+                                    <div key={sch.id} className="text-[11px] font-medium text-violet-900 bg-violet-50 px-2 py-1 rounded-lg border border-violet-200/80 truncate">
+                                      {sch.namaSekolah}
+                                    </div>
+                                  ))}
+                                </div>
+                              );
+                            })()}
+                            <div className="text-[10.5px] font-medium text-slate-500">
+                              Akses: Lihat data sekolah ditugaskan &amp; TTD dokumen nilai
+                            </div>
+                          </div>
+                        ) : !isAsisten && (
                           <div className="pt-1.5 border-t border-slate-100">
                             <span className="text-slate-400 block text-[11px] mb-1">Sekolah Binaan</span>
                             {coachedSchools.length === 0 ? (
@@ -951,12 +1025,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             )}
                           </div>
                         )}
-                        <div className="flex justify-between items-center pt-1.5 border-t border-slate-100">
-                          <span className="text-slate-400">Total Sesi Log</span>
-                          <strong className="text-slate-900 tabular-nums">
-                            {sessionsLogged} Sesi
-                          </strong>
-                        </div>
+                        {!isPembinaUser && (
+                          <div className="flex justify-between items-center pt-1.5 border-t border-slate-100">
+                            <span className="text-slate-400">Total Sesi Log</span>
+                            <strong className="text-slate-900 tabular-nums">
+                              {sessionsLogged} Sesi
+                            </strong>
+                          </div>
+                        )}
                       </div>
                     </div>
 
@@ -1700,7 +1776,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <div className="bg-slate-900 text-white p-4 flex items-center justify-between">
               <h3 className="font-bold text-sm flex items-center gap-2">
                 <Users className="w-4 h-4 text-blue-400" />
-                {editingId ? 'Edit Data User' : role === 'asisten_pelatih' ? 'Tambah Asisten Pelatih' : 'Tambah Coach (Pelatih) Baru'}
+                {editingId
+                  ? 'Edit Data User'
+                  : role === 'asisten_pelatih'
+                  ? 'Tambah Asisten Pelatih'
+                  : role === 'pembina'
+                  ? 'Tambah Akun Pembina'
+                  : 'Tambah Coach (Pelatih) Baru'}
               </h3>
               <button onClick={() => setIsModalOpen(false)} className="text-slate-400 hover:text-white cursor-pointer">✕</button>
             </div>
@@ -1721,6 +1803,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 >
                   <option value="pelatih">Coach (Pelatih)</option>
                   <option value="asisten_pelatih">Asisten Pelatih</option>
+                  <option value="pembina">Pembina Ekstrakurikuler</option>
                 </select>
               </div>
 
@@ -1794,6 +1877,49 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 />
               </div>
 
+              {role === 'pembina' && (
+                <div className="p-3 bg-violet-50/70 border border-violet-200 rounded-xl space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-xs font-bold text-violet-950">
+                      Penugasan Sekolah Pembina
+                    </label>
+                    <span className="text-[10px] font-bold text-violet-700 bg-violet-100 px-2 py-0.5 rounded-full border border-violet-200">
+                      {assignedPembinaSchoolIds.length} Sekolah
+                    </span>
+                  </div>
+                  <p className="text-[10.5px] text-violet-800 leading-relaxed">
+                    Pilih sekolah yang dapat dipantau rekap kehadirannya dan ditandatangani dokumen nilainya oleh Pembina ini.
+                  </p>
+                  {sekolahList.length === 0 ? (
+                    <p className="text-[11px] text-slate-500 italic">Belum ada sekolah terdaftar.</p>
+                  ) : (
+                    <div className="space-y-1.5 max-h-36 overflow-y-auto pt-1">
+                      {sekolahList.map(sch => {
+                        const checked = assignedPembinaSchoolIds.includes(sch.id);
+                        return (
+                          <label
+                            key={sch.id}
+                            className={`flex items-center gap-2 p-2 rounded-lg border text-xs cursor-pointer transition ${
+                              checked
+                                ? 'bg-violet-100/80 border-violet-300 text-violet-950 font-semibold'
+                                : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => handleTogglePembinaSchool(sch.id)}
+                              className="rounded text-violet-600 focus:ring-violet-500 w-4 h-4 cursor-pointer"
+                            />
+                            <span className="truncate">{sch.namaSekolah}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="flex gap-2 pt-2">
                 <button
                   type="button"
@@ -1805,7 +1931,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <button
                   type="submit"
                   className={`flex-1 py-2 text-xs font-bold text-white rounded-xl shadow-xs transition cursor-pointer ${
-                    role === 'asisten_pelatih' ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-blue-600 hover:bg-blue-700'
+                    role === 'pembina'
+                      ? 'bg-violet-600 hover:bg-violet-700'
+                      : role === 'asisten_pelatih'
+                      ? 'bg-emerald-600 hover:bg-emerald-700'
+                      : 'bg-blue-600 hover:bg-blue-700'
                   }`}
                 >
                   Simpan Akun

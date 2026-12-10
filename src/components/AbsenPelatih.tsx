@@ -16,6 +16,7 @@ interface AbsenPelatihProps {
   jadwalList?: JadwalLatihan[];
   absenPelatihList: AbsenPelatihItem[];
   onDataChanged: () => void;
+  readOnly?: boolean;
 }
 
 export const AbsenPelatih: React.FC<AbsenPelatihProps> = ({
@@ -26,7 +27,8 @@ export const AbsenPelatih: React.FC<AbsenPelatihProps> = ({
   usersList,
   jadwalList = [],
   absenPelatihList,
-  onDataChanged
+  onDataChanged,
+  readOnly = false
 }) => {
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -274,20 +276,26 @@ export const AbsenPelatih: React.FC<AbsenPelatihProps> = ({
             <Camera className="w-5 h-5" />
           </div>
           <div>
-            <h2 className="font-bold text-slate-900 text-base">Absen Pelatih & Foto Dokumentasi</h2>
+            <h2 className="font-bold text-slate-900 text-base">
+              {readOnly ? 'Jurnal Pelatih & Dokumentasi Latihan' : 'Absen Pelatih & Foto Dokumentasi'}
+            </h2>
             <p className="text-xs text-slate-500">
-              Input bukti kehadiran melatih & dokumentasi kegiatan untuk sekolah {activeSchool?.namaSekolah}
+              {readOnly
+                ? `Rekap jurnal kehadiran melatih & dokumentasi kegiatan sekolah ${activeSchool?.namaSekolah || ''}`
+                : `Input bukti kehadiran melatih & dokumentasi kegiatan untuk sekolah ${activeSchool?.namaSekolah || ''}`}
             </p>
           </div>
         </div>
 
-        <button
-          onClick={handleOpenAdd}
-          className="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-3.5 py-2 rounded-xl shadow-sm transition cursor-pointer"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Isi Absen Melatih</span>
-        </button>
+        {!readOnly && (
+          <button
+            onClick={handleOpenAdd}
+            className="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-3.5 py-2 rounded-xl shadow-sm transition cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Isi Absen Melatih</span>
+          </button>
+        )}
       </div>
 
       {/* List of logged training sessions with documentation */}
@@ -296,14 +304,18 @@ export const AbsenPelatih: React.FC<AbsenPelatihProps> = ({
           <Camera className="w-10 h-10 text-slate-300 mx-auto mb-2" />
           <p className="text-xs font-semibold text-slate-600">Belum Ada Rekap Absen Melatih</p>
           <p className="text-[11px] text-slate-400 max-w-xs mx-auto mb-3">
-            Setiap selesai melatih, wajib mengisi materi pokok, pencapaian %, dan melampirkan foto dokumentasi.
+            {readOnly
+              ? 'Belum ada jurnal latihan pelatih yang tercatat untuk sekolah ini.'
+              : 'Setiap selesai melatih, wajib mengisi materi pokok, pencapaian %, dan melampirkan foto dokumentasi.'}
           </p>
-          <button
-            onClick={handleOpenAdd}
-            className="text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 px-3.5 py-2 rounded-xl transition cursor-pointer"
-          >
-            + Input Rekap Latihan Pertama
-          </button>
+          {!readOnly && (
+            <button
+              onClick={handleOpenAdd}
+              className="text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 px-3.5 py-2 rounded-xl transition cursor-pointer"
+            >
+              + Input Rekap Latihan Pertama
+            </button>
+          )}
         </div>
       ) : (
         <div className="space-y-3">
@@ -339,23 +351,27 @@ export const AbsenPelatih: React.FC<AbsenPelatihProps> = ({
                       <span className="text-xs font-black bg-emerald-100 text-emerald-800 px-2.5 py-1 rounded-lg">
                         {item.pencapaianPercent}%
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => handleOpenEdit(item)}
-                        className="flex items-center gap-1 px-2.5 py-1 text-xs font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-lg transition border border-blue-200 cursor-pointer"
-                        title="Edit Absen Melatih"
-                      >
-                        <Edit2 className="w-3.5 h-3.5" />
-                        <span>Edit</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDelete(item.id)}
-                        className="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer"
-                        title="Hapus Absen"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                      {!readOnly && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => handleOpenEdit(item)}
+                            className="flex items-center gap-1 px-2.5 py-1 text-xs font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-lg transition border border-blue-200 cursor-pointer"
+                            title="Edit Absen Melatih"
+                          >
+                            <Edit2 className="w-3.5 h-3.5" />
+                            <span>Edit</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDelete(item.id)}
+                            className="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer"
+                            title="Hapus Absen"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </>
+                      )}
                     </div>
                   </div>
 
@@ -379,7 +395,7 @@ export const AbsenPelatih: React.FC<AbsenPelatihProps> = ({
                         <div className="flex flex-wrap items-center gap-2">
                           <div className="flex items-center gap-1">
                             <span>Pelatih 1: <strong className="text-slate-800 font-bold">{coach1Name}</strong></span>
-                            {isCoach1Me ? (
+                            {!readOnly && (isCoach1Me ? (
                               <span className="text-[9px] font-extrabold text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded border border-blue-200">
                                 Akun Anda
                               </span>
@@ -387,13 +403,13 @@ export const AbsenPelatih: React.FC<AbsenPelatihProps> = ({
                               <span className="text-[9px] font-extrabold text-purple-700 bg-purple-50 px-1.5 py-0.5 rounded border border-purple-200">
                                 Rekan
                               </span>
-                            )}
+                            ))}
                           </div>
 
                           {coach2Name && (
                             <div className="flex items-center gap-1 border-l border-slate-300 pl-2">
                               <span>Pelatih 2: <strong className="text-indigo-900 font-bold">{coach2Name}</strong></span>
-                              {isCoach2Me ? (
+                              {!readOnly && (isCoach2Me ? (
                                 <span className="text-[9px] font-extrabold text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded border border-blue-200">
                                   Akun Anda
                                 </span>
@@ -401,7 +417,7 @@ export const AbsenPelatih: React.FC<AbsenPelatihProps> = ({
                                 <span className="text-[9px] font-extrabold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-200">
                                   🤝 Mitra
                                 </span>
-                              )}
+                              ))}
                             </div>
                           )}
                         </div>
@@ -446,9 +462,11 @@ export const AbsenPelatih: React.FC<AbsenPelatihProps> = ({
                         <p className="text-rose-700 italic pl-5 text-[11px]">
                           "{item.catatanAdmin || 'Mohon lengkapi foto dokumentasi atau materi pokok.'}"
                         </p>
-                        <p className="text-[10px] text-rose-600 pl-5 font-semibold">
-                          ➔ Klik tombol "Edit" di kanan atas untuk merevisi laporan ini dan mengirimkan ulang ke Admin.
-                        </p>
+                        {!readOnly && (
+                          <p className="text-[10px] text-rose-600 pl-5 font-semibold">
+                            ➔ Klik tombol "Edit" di kanan atas untuk merevisi laporan ini dan mengirimkan ulang ke Admin.
+                          </p>
+                        )}
                       </div>
                     ) : (
                       <div className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-800 bg-amber-50 px-2.5 py-1 rounded-lg border border-amber-300">
@@ -465,7 +483,7 @@ export const AbsenPelatih: React.FC<AbsenPelatihProps> = ({
       )}
 
       {/* Modal Form Absen & Upload Foto */}
-      {isFormOpen && (
+      {!readOnly && isFormOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-sm animate-fade-in overflow-y-auto">
           <div className="bg-white w-full max-w-lg rounded-2xl shadow-2xl overflow-hidden border border-slate-200 my-8">
             <div className={`p-4 flex items-center justify-between text-white ${editingId ? 'bg-blue-800' : 'bg-emerald-800'}`}>

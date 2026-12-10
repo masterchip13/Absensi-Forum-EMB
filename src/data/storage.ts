@@ -1,4 +1,4 @@
-import { User, Sekolah, Divisi, Anggota, JadwalLatihan, AbsenPelatihItem, AbsenAsistenPelatihItem, EventLog, AbsenSiswaEntry } from '../types';
+import { User, Sekolah, Divisi, Anggota, JadwalLatihan, AbsenPelatihItem, AbsenAsistenPelatihItem, EventLog, AbsenSiswaEntry, PembinaSignatureRecord } from '../types';
 import {
   INITIAL_USERS,
   INITIAL_SEKOLAH,
@@ -25,7 +25,8 @@ export const STORAGE_KEYS = {
   CURRENT_USER: 'fmb_current_user_v1',
   SELECTED_SEKOLAH: 'fmb_selected_sekolah_v1',
   TAHUN_AJARAN_LIST: 'fmb_tahun_ajaran_list_v1',
-  ACTIVE_TAHUN_AJARAN: 'fmb_active_tahun_ajaran_v1'
+  ACTIVE_TAHUN_AJARAN: 'fmb_active_tahun_ajaran_v1',
+  PEMBINA_SIGNATURES: 'fmb_pembina_signatures_v1'
 };
 
 const DEFAULT_TAHUN_AJARAN_LIST = ['2023/2024', '2024/2025', '2025/2026', '2026/2027'];
@@ -109,12 +110,20 @@ export const StorageService = {
     setStoredItem(STORAGE_KEYS.SELECTED_SEKOLAH, '');
     setStoredItem(STORAGE_KEYS.TAHUN_AJARAN_LIST, DEFAULT_TAHUN_AJARAN_LIST);
     setStoredItem(STORAGE_KEYS.ACTIVE_TAHUN_AJARAN, DEFAULT_ACTIVE_TAHUN_AJARAN);
+    setStoredItem(STORAGE_KEYS.PEMBINA_SIGNATURES, {});
   },
 
   // Current Auth User
   getCurrentUser: (): User | null => {
     const user = getStoredItem<User | null>(STORAGE_KEYS.CURRENT_USER, null);
-    if (user && (user.username === 'budi' || user.username === 'siti' || user.id === 'u-pelatih-1' || user.id === 'u-pelatih-2')) {
+    if (
+      user &&
+      (user.username === 'budi' ||
+        user.username === 'siti' ||
+        user.id === 'u-pelatih-1' ||
+        user.id === 'u-pelatih-2' ||
+        user.id === 'u-pembina-1')
+    ) {
       return null;
     }
     return user;
@@ -137,13 +146,26 @@ export const StorageService = {
   // Users
   getUsers: (): User[] => {
     let users = getStoredItem<User[]>(STORAGE_KEYS.USERS, INITIAL_USERS);
-    users = users.filter(u => u.username !== 'budi' && u.username !== 'siti' && u.id !== 'u-pelatih-1' && u.id !== 'u-pelatih-2');
-    
+    const filteredUsers = users.filter(
+      u =>
+        u.username !== 'budi' &&
+        u.username !== 'siti' &&
+        u.id !== 'u-pelatih-1' &&
+        u.id !== 'u-pelatih-2' &&
+        u.id !== 'u-pembina-1'
+    );
+
+    let updated = filteredUsers.length !== users.length;
+    users = filteredUsers;
+
     // Ensure default coach accounts exist if none present
     const hasCoach = users.some(u => u.role === 'pelatih');
     if (!hasCoach) {
       const coachDefaults = INITIAL_USERS.filter(u => u.role === 'pelatih');
       users = [...users, ...coachDefaults];
+      updated = true;
+    }
+    if (updated) {
       setStoredItem(STORAGE_KEYS.USERS, users);
     }
     return users;
@@ -163,6 +185,17 @@ export const StorageService = {
     const users = StorageService.getUsers().filter(u => u.id !== userId);
     setStoredItem(STORAGE_KEYS.USERS, users);
     FirebaseSync.deleteUser(userId);
+
+    // Clean up deleted user from sekolah pembinaIds if present
+    const sekolahList = StorageService.getSekolah();
+    sekolahList.forEach(sch => {
+      if (Array.isArray(sch.pembinaIds) && sch.pembinaIds.includes(userId)) {
+        StorageService.saveSekolah({
+          ...sch,
+          pembinaIds: sch.pembinaIds.filter(id => id !== userId)
+        });
+      }
+    });
   },
 
   // Sekolah
@@ -195,7 +228,7 @@ export const StorageService = {
   },
   saveSekolah: (sekolah: Sekolah) => {
     const list = StorageService.getSekolah();
-    // Normalize pelatihIds on save
+    // Normalize pelatihIds and pembinaIds on save
     const coachIds = new Set<string>();
     if (sekolah.pelatihId) coachIds.add(sekolah.pelatihId);
     if (Array.isArray(sekolah.pelatihIds)) {
@@ -203,9 +236,16 @@ export const StorageService = {
         if (id) coachIds.add(id);
       });
     }
+    const pembinaIds = new Set<string>();
+    if (Array.isArray(sekolah.pembinaIds)) {
+      sekolah.pembinaIds.forEach(id => {
+        if (id) pembinaIds.add(id);
+      });
+    }
     const normalizedSekolah: Sekolah = {
       ...sekolah,
-      pelatihIds: Array.from(coachIds)
+      pelatihIds: Array.from(coachIds),
+      pembinaIds: Array.from(pembinaIds)
     };
 
     const index = list.findIndex(s => s.id === normalizedSekolah.id);
@@ -477,5 +517,22 @@ export const StorageService = {
     if (tahun === active) return; // Cannot delete current active academic year
     const list = StorageService.getTahunAjaranList().filter(t => t !== tahun);
     StorageService.saveTahunAjaranList(list);
+  },
+
+  // Pembina Signatures on Grade Report Documents
+  getPembinaSignatures: (): Record<string, PembinaSignatureRecord> => {
+    return getStoredItem<Record<string, PembinaSignatureRecord>>(STORAGE_KEYS.PEMBINA_SIGNATURES, {});
+  },
+  savePembinaSignature: (key: string, record: PembinaSignatureRecord) => {
+    const all = StorageService.getPembinaSignatures();
+    const next = { ...all, [key]: record };
+    setStoredItem(STORAGE_KEYS.PEMBINA_SIGNATURES, next);
+    FirebaseSync.savePembinaSignature(key, record);
+  },
+  deletePembinaSignature: (key: string) => {
+    const all = { ...StorageService.getPembinaSignatures() };
+    delete all[key];
+    setStoredItem(STORAGE_KEYS.PEMBINA_SIGNATURES, all);
+    FirebaseSync.deletePembinaSignature(key);
   }
 };

@@ -1,4 +1,4 @@
-import { JadwalLatihan, Sekolah, User, isSchoolCoach } from '../types';
+import { JadwalLatihan, Sekolah, User, isSchoolCoach, isSchoolPembina } from '../types';
 import { getLocalDateString, formatIndonesianDate } from './dateUtils';
 
 export interface ScheduleReminderItem {
@@ -47,13 +47,16 @@ export function getScheduleReminders(
   const todayDateStr = getLocalDateString(currentDate);
   const currentMinutes = currentDate.getHours() * 60 + currentDate.getMinutes();
 
-  // Filter schedules relevant to this user (including collaborating coaches)
-  const userSekolahIds = currentUser.role === 'admin'
+  // Filter schedules relevant to this user (including collaborating coaches and assigned pembina)
+  const canViewAllSchools = currentUser.role === 'admin';
+  const userSekolahIds = canViewAllSchools
     ? sekolahList.map(s => s.id)
+    : currentUser.role === 'pembina'
+    ? sekolahList.filter(s => isSchoolPembina(s, currentUser.id)).map(s => s.id)
     : sekolahList.filter(s => isSchoolCoach(s, currentUser.id)).map(s => s.id);
 
   const relevantJadwal = jadwalList.filter(j =>
-    currentUser.role === 'admin' || j.pelatihId === currentUser.id || userSekolahIds.includes(j.sekolahId)
+    canViewAllSchools || j.pelatihId === currentUser.id || userSekolahIds.includes(j.sekolahId)
   );
 
   const startingSoonList: ScheduleReminderItem[] = [];

@@ -3,6 +3,7 @@ import {
   doc,
   setDoc,
   deleteDoc,
+  deleteField,
   onSnapshot,
   writeBatch,
   Unsubscribe
@@ -17,7 +18,8 @@ import {
   AbsenPelatihItem,
   AbsenAsistenPelatihItem,
   EventLog,
-  AbsenSiswaEntry
+  AbsenSiswaEntry,
+  PembinaSignatureRecord
 } from '../types';
 import {
   INITIAL_USERS,
@@ -249,6 +251,18 @@ export const FirebaseSync = {
       }, err => handleSyncError('Settings', err));
       syncListeners.push(unsubSettings);
 
+      // 10. Pembina Signatures on Grade Reports
+      const unsubPembinaSigs = onSnapshot(doc(db, COLLECTIONS.SETTINGS, 'pembina_signatures'), docSnap => {
+        if (docSnap.exists()) {
+          const data = docSnap.data();
+          if (data.records && typeof data.records === 'object') {
+            setStoredItem(STORAGE_KEYS.PEMBINA_SIGNATURES, data.records);
+            notify();
+          }
+        }
+      }, err => handleSyncError('PembinaSignatures', err));
+      syncListeners.push(unsubPembinaSigs);
+
       updateSyncStatus('connected');
     } catch (error) {
       if (isQuotaExceededError(error)) {
@@ -468,6 +482,36 @@ export const FirebaseSync = {
     }
   },
 
+  savePembinaSignature: async (key: string, record: PembinaSignatureRecord) => {
+    try {
+      await setDoc(
+        doc(db, COLLECTIONS.SETTINGS, 'pembina_signatures'),
+        {
+          records: { [key]: stripUndefined(record) },
+          updatedAt: new Date().toISOString()
+        },
+        { merge: true }
+      );
+    } catch (e) {
+      console.warn('Failed to save Pembina signature to Firebase:', e);
+    }
+  },
+
+  deletePembinaSignature: async (key: string) => {
+    try {
+      await setDoc(
+        doc(db, COLLECTIONS.SETTINGS, 'pembina_signatures'),
+        {
+          records: { [key]: deleteField() },
+          updatedAt: new Date().toISOString()
+        },
+        { merge: true }
+      );
+    } catch (e) {
+      console.warn('Failed to delete Pembina signature from Firebase:', e);
+    }
+  },
+
   // Bulk push local data into Firebase Firestore (chunked by op count & payload size)
   pushAllLocalToFirebase: async () => {
     try {
@@ -518,6 +562,19 @@ export const FirebaseSync = {
         },
         merge: true
       });
+
+      const pembinaSignatures = StorageService.getPembinaSignatures();
+      if (Object.keys(pembinaSignatures).length > 0) {
+        pendingOps.push({
+          col: COLLECTIONS.SETTINGS,
+          id: 'pembina_signatures',
+          data: {
+            records: pembinaSignatures,
+            updatedAt: new Date().toISOString()
+          },
+          merge: true
+        });
+      }
 
       let batch = writeBatch(db);
       let opCount = 0;

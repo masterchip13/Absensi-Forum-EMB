@@ -60,6 +60,7 @@ interface RekapPdfProps {
   absenSiswaList: AbsenSiswaEntry[];
   eventsList: EventLog[];
   activeTahunAjaran?: string;
+  readOnly?: boolean;
 }
 
 export type TemplateType = 'AUTO' | 'SMPN2_CIGOMBONG' | 'SDN_SUKAHARJA_01' | 'SDN_SUKAHARJA_03' | 'STANDARD';
@@ -73,7 +74,8 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
   anggotaList,
   absenSiswaList,
   eventsList,
-  activeTahunAjaran
+  activeTahunAjaran,
+  readOnly = false
 }) => {
   const [filterSekolahId, setFilterSekolahId] = useState(selectedSekolahId);
   // Default to current ongoing month
@@ -96,14 +98,28 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
     const saved = Number(localStorage.getItem('rekap_sig_thickness_percent'));
     return Number.isFinite(saved) && saved >= 50 && saved <= 200 ? saved : 100;
   });
+  const [coachSignatureThicknessPercent, setCoachSignatureThicknessPercent] = useState<number>(() => {
+    const saved = Number(localStorage.getItem('coach_sig_thickness_percent'));
+    return Number.isFinite(saved) && saved >= 50 && saved <= 200 ? saved : 100;
+  });
 
   useEffect(() => {
-    localStorage.setItem('rekap_student_sig_scale', String(studentSignatureScale));
-  }, [studentSignatureScale]);
+    if (!readOnly) {
+      localStorage.setItem('rekap_student_sig_scale', String(studentSignatureScale));
+    }
+  }, [studentSignatureScale, readOnly]);
 
   useEffect(() => {
-    localStorage.setItem('rekap_sig_thickness_percent', String(signatureThicknessPercent));
-  }, [signatureThicknessPercent]);
+    if (!readOnly) {
+      localStorage.setItem('rekap_sig_thickness_percent', String(signatureThicknessPercent));
+    }
+  }, [signatureThicknessPercent, readOnly]);
+
+  useEffect(() => {
+    if (!readOnly) {
+      localStorage.setItem('coach_sig_thickness_percent', String(coachSignatureThicknessPercent));
+    }
+  }, [coachSignatureThicknessPercent, readOnly]);
 
   useEffect(() => {
     if (selectedSekolahId) {
@@ -508,29 +524,44 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
   const asistenSignatureUrl = useMemo(() => {
     if (customAsistenSig) return customAsistenSig;
     if (detectedAsistenLog?.parafAsistenUrl) return detectedAsistenLog.parafAsistenUrl;
-    return getStudentSignatureDataUrl(asistenName || 'Asisten Pelatih', 77, signatureThicknessPercent);
-  }, [customAsistenSig, detectedAsistenLog, asistenName, signatureThicknessPercent]);
+    return getStudentSignatureDataUrl(asistenName || 'Asisten Pelatih', 77, coachSignatureThicknessPercent);
+  }, [customAsistenSig, detectedAsistenLog, asistenName, coachSignatureThicknessPercent]);
 
   // Pre-warm enhanced bold signature cache so print/PDF/image exports have zero delay
   useEffect(() => {
-    const sigs = new Set<string>();
-    if (coachSignatureUrl) sigs.add(coachSignatureUrl);
-    if (coach2SignatureUrl) sigs.add(coach2SignatureUrl);
-    if (asistenSignatureUrl) sigs.add(asistenSignatureUrl);
+    const coachSigs = new Set<string>();
+    if (coachSignatureUrl) coachSigs.add(coachSignatureUrl);
+    if (coach2SignatureUrl) coachSigs.add(coach2SignatureUrl);
+    if (asistenSignatureUrl) coachSigs.add(asistenSignatureUrl);
     schoolAbsenPelatih.forEach((s) => {
-      if (s.parafPelatihUrl) sigs.add(s.parafPelatihUrl);
-      if (s.parafPelatih2Url) sigs.add(s.parafPelatih2Url);
+      if (s.parafPelatihUrl) coachSigs.add(s.parafPelatihUrl);
+      if (s.parafPelatih2Url) coachSigs.add(s.parafPelatih2Url);
     });
+    coachSigs.forEach((sig) => {
+      void enhanceSignatureDataUrl(sig, coachSignatureThicknessPercent);
+    });
+
+    const studentSigs = new Set<string>();
     schoolAnggota.forEach((m) => {
-      if (m.signatureUrl) sigs.add(m.signatureUrl);
+      if (m.signatureUrl) studentSigs.add(m.signatureUrl);
     });
     absenSiswaList.forEach((a) => {
-      if (a.sekolahId === filterSekolahId && a.signatureUrl) sigs.add(a.signatureUrl);
+      if (a.sekolahId === filterSekolahId && a.signatureUrl) studentSigs.add(a.signatureUrl);
     });
-    sigs.forEach((sig) => {
+    studentSigs.forEach((sig) => {
       void enhanceSignatureDataUrl(sig, signatureThicknessPercent);
     });
-  }, [coachSignatureUrl, coach2SignatureUrl, asistenSignatureUrl, schoolAbsenPelatih, schoolAnggota, absenSiswaList, filterSekolahId, signatureThicknessPercent]);
+  }, [
+    coachSignatureUrl,
+    coach2SignatureUrl,
+    asistenSignatureUrl,
+    schoolAbsenPelatih,
+    schoolAnggota,
+    absenSiswaList,
+    filterSekolahId,
+    signatureThicknessPercent,
+    coachSignatureThicknessPercent
+  ]);
 
   const timesNewRomanFont = {
     fontFamily: '"Times New Roman", Times, "Liberation Serif", serif'
@@ -960,6 +991,7 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
         documentationItems,
         studentSignatureScale,
         signatureThicknessPercent,
+        coachSignatureThicknessPercent,
         getStudentAttendanceStatus,
       });
     } catch (err) {
@@ -1283,6 +1315,7 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
         </div>
 
         {/* Assistant Coach Toggle & Customization Bar */}
+        {!readOnly && (
         <div className="pt-3 border-t border-slate-100">
           <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200">
             <label className="flex items-center gap-2 cursor-pointer select-none">
@@ -1388,9 +1421,11 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
             </div>
           )}
         </div>
+        )}
 
         {/* Ukuran & Ketebalan Persentase Tanda Tangan */}
-        <div className="pt-3 border-t border-slate-100 grid grid-cols-1 xl:grid-cols-2 gap-3">
+        {!readOnly && (
+        <div className="pt-3 border-t border-slate-100 grid grid-cols-1 lg:grid-cols-3 gap-3">
           {/* Ukuran Persentase Tanda Tangan Anggota agar pas di kotak */}
           <div className="bg-slate-50 p-3 rounded-2xl border border-slate-200 flex flex-col justify-between gap-2.5">
             <div className="flex items-start gap-2.5">
@@ -1398,9 +1433,9 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
                 <PenTool className="w-4 h-4" />
               </div>
               <div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   <span className="text-xs font-bold text-slate-800">
-                    Ukuran Tanda Tangan Anggota di Kotak:
+                    Ukuran TTD Anggota di Kotak:
                   </span>
                   <span className="text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-blue-600 text-white tabular-nums">
                     {studentSignatureScale}%
@@ -1429,7 +1464,7 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
                   step={5}
                   value={studentSignatureScale}
                   onChange={(e) => setStudentSignatureScale(Number(e.target.value))}
-                  className="w-24 sm:w-32 accent-blue-600 cursor-pointer"
+                  className="w-24 sm:w-28 accent-blue-600 cursor-pointer"
                   aria-label="Persentase ukuran tanda tangan anggota"
                 />
                 <button
@@ -1442,7 +1477,7 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
                 </button>
               </div>
 
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-1 flex-wrap">
                 {[85, 100, 115, 130, 145].map((pct) => (
                   <button
                     key={pct}
@@ -1461,23 +1496,23 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
             </div>
           </div>
 
-          {/* Ketebalan Tanda Tangan by Persentase */}
+          {/* Ketebalan Tanda Tangan Anggota by Persentase */}
           <div className="bg-slate-50 p-3 rounded-2xl border border-slate-200 flex flex-col justify-between gap-2.5">
             <div className="flex items-start gap-2.5">
               <div className="p-2 rounded-xl bg-indigo-100 text-indigo-700 shrink-0">
                 <PenTool className="w-4 h-4" />
               </div>
               <div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   <span className="text-xs font-bold text-slate-800">
-                    Ketebalan Tanda Tangan (Pelatih &amp; Anggota):
+                    Ketebalan TTD Anggota:
                   </span>
                   <span className="text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-indigo-600 text-white tabular-nums">
                     {signatureThicknessPercent}%
                   </span>
                 </div>
                 <p className="text-[10.5px] text-slate-500 mt-0.5">
-                  Atur ketebalan garis tinta (50% tipis – 200% sangat tebal) untuk cetak PDF, Gambar, &amp; Word.
+                  Atur ketebalan garis tanda tangan anggota (50% tipis – 200% sangat tebal).
                 </p>
               </div>
             </div>
@@ -1499,8 +1534,8 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
                   step={5}
                   value={signatureThicknessPercent}
                   onChange={(e) => setSignatureThicknessPercent(Number(e.target.value))}
-                  className="w-24 sm:w-32 accent-indigo-600 cursor-pointer"
-                  aria-label="Persentase ketebalan tanda tangan"
+                  className="w-24 sm:w-28 accent-indigo-600 cursor-pointer"
+                  aria-label="Persentase ketebalan tanda tangan anggota"
                 />
                 <button
                   type="button"
@@ -1530,7 +1565,78 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
               </div>
             </div>
           </div>
+
+          {/* Ketebalan Tanda Tangan Pelatih by Persentase */}
+          <div className="bg-slate-50 p-3 rounded-2xl border border-slate-200 flex flex-col justify-between gap-2.5">
+            <div className="flex items-start gap-2.5">
+              <div className="p-2 rounded-xl bg-emerald-100 text-emerald-700 shrink-0">
+                <PenTool className="w-4 h-4" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-xs font-bold text-slate-800">
+                    Ketebalan TTD Pelatih:
+                  </span>
+                  <span className="text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-emerald-600 text-white tabular-nums">
+                    {coachSignatureThicknessPercent}%
+                  </span>
+                </div>
+                <p className="text-[10.5px] text-slate-500 mt-0.5">
+                  Atur ketebalan garis tanda tangan &amp; paraf pelatih (50% – 200%) untuk cetak/PDF/Word.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 shadow-2xs">
+                <button
+                  type="button"
+                  onClick={() => setCoachSignatureThicknessPercent(prev => Math.max(50, prev - 5))}
+                  className="w-6 h-6 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center justify-center transition cursor-pointer"
+                  title="Kurangi ketebalan TTD pelatih 5%"
+                >
+                  −
+                </button>
+                <input
+                  type="range"
+                  min={50}
+                  max={200}
+                  step={5}
+                  value={coachSignatureThicknessPercent}
+                  onChange={(e) => setCoachSignatureThicknessPercent(Number(e.target.value))}
+                  className="w-24 sm:w-28 accent-emerald-600 cursor-pointer"
+                  aria-label="Persentase ketebalan tanda tangan pelatih"
+                />
+                <button
+                  type="button"
+                  onClick={() => setCoachSignatureThicknessPercent(prev => Math.min(200, prev + 5))}
+                  className="w-6 h-6 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center justify-center transition cursor-pointer"
+                  title="Tambah ketebalan TTD pelatih 5%"
+                >
+                  +
+                </button>
+              </div>
+
+              <div className="flex items-center gap-1 flex-wrap">
+                {[60, 80, 100, 130, 160, 200].map((pct) => (
+                  <button
+                    key={pct}
+                    type="button"
+                    onClick={() => setCoachSignatureThicknessPercent(pct)}
+                    className={`px-2 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                      coachSignatureThicknessPercent === pct
+                        ? 'bg-emerald-600 text-white shadow-2xs'
+                        : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    {pct}%
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
         </div>
+        )}
 
         {/* Extra controls for Sukaharja meeting picker */}
         {(resolvedTemplate === 'SDN_SUKAHARJA_01' || resolvedTemplate === 'SDN_SUKAHARJA_03') && (
@@ -1633,7 +1739,7 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
           }
         `}} />
 
-        <SignatureThicknessContext.Provider value={signatureThicknessPercent}>
+        <SignatureThicknessContext.Provider value={coachSignatureThicknessPercent}>
         <div id="printable-pdf-area" ref={pdfContainerRef} className={`space-y-8 w-full ${orientasiKertas === 'landscape' ? 'max-w-[297mm]' : 'max-w-[210mm]'}`}>
 
           {/* =========================================================================
@@ -2892,7 +2998,7 @@ export const RekapPdf: React.FC<RekapPdfProps> = ({
       </div>
 
       {/* Assistant Signature Drawing Modal */}
-      {isDrawingAsistenSig && (
+      {!readOnly && isDrawingAsistenSig && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-in fade-in">
           <div className="bg-white rounded-2xl p-5 max-w-sm w-full shadow-2xl border border-slate-200">
             <div className="flex items-center justify-between mb-3 border-b border-slate-100 pb-2">

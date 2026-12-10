@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { User, UserRole } from '../types';
 import { StorageService } from '../data/storage';
 import { TutWuriLogo, MarchingBandLogo } from './Logos';
-import { Shield, UserCheck, Users, ArrowRight, Eye, EyeOff, AlertCircle } from 'lucide-react';
+import { Shield, UserCheck, Users, ClipboardCheck, ArrowRight, Eye, EyeOff, AlertCircle } from 'lucide-react';
 
 interface LoginViewProps {
   onLoginSuccess: (user: User) => void;
@@ -17,6 +17,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
 
   const existingUsers = StorageService.getUsers();
   const asistenAccounts = existingUsers.filter(u => u.role === 'asisten_pelatih' && u.active !== false);
+  const pembinaAccounts = existingUsers.filter(u => u.role === 'pembina' && u.active !== false);
 
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault();
@@ -48,6 +49,8 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
           ? 'Administrator'
           : roleTab === 'asisten_pelatih'
           ? 'Asisten Pelatih'
+          : roleTab === 'pembina'
+          ? 'Pembina'
           : 'Pelatih';
       setErrorMsg(`Username atau kata sandi ${roleLabel} tidak sesuai.`);
     }
@@ -62,6 +65,14 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
     } else if (nextRole === 'admin') {
       setUsername('admin');
       setPassword('admin123');
+    } else if (nextRole === 'pembina') {
+      if (pembinaAccounts.length > 0) {
+        setUsername(pembinaAccounts[0].username);
+        setPassword(pembinaAccounts[0].password || '');
+      } else {
+        setUsername('');
+        setPassword('');
+      }
     } else {
       if (asistenAccounts.length > 0) {
         setUsername(asistenAccounts[0].username);
@@ -97,9 +108,9 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
           </p>
         </div>
 
-        {/* Segmented Role Switcher (Pelatih, Asisten, Admin) */}
+        {/* Segmented Role Switcher (Pelatih, Asisten, Pembina, Admin) */}
         <div className="px-6 pt-5">
-          <div className="grid grid-cols-3 bg-slate-950 p-1 rounded-xl border border-slate-800 gap-1">
+          <div className="grid grid-cols-2 sm:grid-cols-4 bg-slate-950 p-1 rounded-xl border border-slate-800 gap-1">
             <button
               type="button"
               onClick={() => selectRoleTab('pelatih')}
@@ -124,6 +135,19 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
             >
               <Users className="w-3.5 h-3.5 shrink-0" />
               <span>Asisten</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => selectRoleTab('pembina')}
+              className={`py-2 px-2 rounded-lg text-xs font-semibold transition flex items-center justify-center gap-1.5 cursor-pointer ${
+                roleTab === 'pembina'
+                  ? 'bg-violet-600 text-white'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <ClipboardCheck className="w-3.5 h-3.5 shrink-0" />
+              <span>Pembina</span>
             </button>
 
             <button
@@ -163,6 +187,8 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
                   ? 'Masukkan username admin'
                   : roleTab === 'asisten_pelatih'
                   ? 'Masukkan username asisten'
+                  : roleTab === 'pembina'
+                  ? 'Masukkan username pembina'
                   : 'Masukkan username pelatih'
               }
               value={username}
@@ -200,7 +226,9 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
           <div className="pt-1">
             <span className="text-[11px] text-slate-400 font-medium block mb-2">
               {roleTab === 'asisten_pelatih' && asistenAccounts.length === 0
-                ? 'Akun Asisten dibuat oleh Administrator melalui menu Kelola Pelatih & Asisten.'
+                ? 'Akun Asisten dibuat oleh Administrator melalui menu Kelola Akun.'
+                : roleTab === 'pembina' && pembinaAccounts.length === 0
+                ? 'Akun Pembina hanya dapat ditambahkan oleh Administrator melalui menu Kelola Akun.'
                 : 'Akses Cepat Akun:'}
             </span>
             <div className="flex flex-wrap gap-1.5">
@@ -231,6 +259,16 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
                   </button>
                 </>
               )}
+              {roleTab === 'pembina' && pembinaAccounts.slice(0, 2).map(p => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => setPreset('pembina', p.username, p.password || '')}
+                  className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg text-[11px] font-medium transition cursor-pointer"
+                >
+                  {p.name.split(',')[0]} ({p.username})
+                </button>
+              ))}
               {roleTab === 'asisten_pelatih' && asistenAccounts.slice(0, 2).map(a => (
                 <button
                   key={a.id}
@@ -251,11 +289,20 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
                 ? 'bg-amber-600 hover:bg-amber-500 text-white'
                 : roleTab === 'asisten_pelatih'
                 ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                : roleTab === 'pembina'
+                ? 'bg-violet-600 hover:bg-violet-500 text-white'
                 : 'bg-blue-600 hover:bg-blue-500 text-white'
             }`}
           >
             <span>
-              Masuk {roleTab === 'admin' ? 'Administrator' : roleTab === 'asisten_pelatih' ? 'Asisten Pelatih' : 'Pelatih'}
+              Masuk{' '}
+              {roleTab === 'admin'
+                ? 'Administrator'
+                : roleTab === 'asisten_pelatih'
+                ? 'Asisten Pelatih'
+                : roleTab === 'pembina'
+                ? 'Pembina'
+                : 'Pelatih'}
             </span>
             <ArrowRight className="w-4 h-4" />
           </button>
